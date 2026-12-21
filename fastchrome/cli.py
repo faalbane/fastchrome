@@ -254,22 +254,54 @@ def cmd_install_app(args: argparse.Namespace) -> int:
 
         embedded_bin = app_path / "Contents" / "MacOS" / "Chromium"
         launcher_path = app_path / "Contents" / "MacOS" / "FastChromeLauncher"
-        launcher_script = f"""#!/bin/bash
-ARGS=()
-for arg in "$@"; do
-  case "$arg" in
-    -psn_*) ;;
-    *) ARGS+=("$arg") ;;
-  esac
-done
-exec "{python_exec}" "{cli_bin}" launch --profile "{args.profile}" --binary "{embedded_bin}" --quiet "${{ARGS[@]}}"
+        c_src = f"""#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+int main(int argc, char *argv[]) {{
+    char **args = (char **)calloc((size_t)argc + 12, sizeof(char *));
+    int n = 0;
+    args[n++] = "{python_exec}";
+    args[n++] = "{cli_bin}";
+    args[n++] = "launch";
+    args[n++] = "--profile";
+    args[n++] = "{args.profile}";
+    args[n++] = "--binary";
+    args[n++] = "{embedded_bin}";
+    args[n++] = "--quiet";
+    for (int i = 1; i < argc; i++) {{
+        if (strncmp(argv[i], "-psn_", 5) != 0) {{
+            args[n++] = argv[i];
+        }}
+    }}
+    args[n] = NULL;
+    execv("{python_exec}", args);
+    return 1;
+}}
 """
-        launcher_path.write_text(launcher_script, encoding="utf-8")
+        c_tmp = app_path / "Contents" / "MacOS" / "_launcher.c"
+        c_tmp.write_text(c_src, encoding="utf-8")
+        compile_res = subprocess.run(
+            ["clang", "-O2", str(c_tmp), "-o", str(launcher_path)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        c_tmp.unlink(missing_ok=True)
+        if compile_res.returncode != 0:
+            raise RuntimeError(f"Failed to compile native FastChromeLauncher: {compile_res.stderr}")
         launcher_path.chmod(launcher_path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
-        # Ad-hoc sign the cloned bundle so macOS Hardened Runtime / library validation match cleanly
-        subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(app_path)], capture_output=True, check=False)
-        subprocess.run(["xattr", "-dr", "com.apple.quarantine", str(app_path)], capture_output=True, check=False)
+        # Strip extended attributes / Finder detritus BEFORE codesign (otherwise macOS rejects signing)
+        subprocess.run(["xattr", "-cr", str(app_path)], capture_output=True, check=False)
+        sign_res = subprocess.run(
+            ["codesign", "--force", "--deep", "--sign", "-", str(app_path)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if sign_res.returncode != 0:
+            raise RuntimeError(f"codesign failed on {app_path}: {sign_res.stderr}")
     else:
         # Lightweight wrapper fallback if Chromium.app is in a custom path
         macos_dir = app_path / "Contents" / "MacOS"
