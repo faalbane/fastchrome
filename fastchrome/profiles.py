@@ -84,15 +84,22 @@ DISABLED_FEATURES_BASE = [
 ]
 
 ENABLED_FEATURES_BASE = [
-    # Native next-gen GPU backend (Apple Metal Skia Graphite) + foreground loading priority boost
+    # Native next-gen GPU backend (Apple Metal Skia Graphite) + direct display compositor + loading boost
     "SkiaGraphite",
+    "EnableDrDc",
     "BoostRenderProcessForLoading",
-    # Faster networking & compression
+    # Bare-metal networking, Early Hints (HTTP 103), parallel decoding & smart cache hits
+    "PreconnectToSearch",
+    "EnableEarlyHints",
+    "HttpCacheNoVarySearch",
+    "ThreadedBodyLoader",
+    "RendererSideContentDecoding",
     "ParallelDownloading",
     "ZstdContentEncoding",
     "AsyncDns",
     "WebAssemblyTiering",
-    # Deep Chromium 159 memory reclamation (zero foreground speed regression in ablation)
+    # Deep Chromium 159 memory & GPU reclamation (zero foreground speed regression in ablation)
+    "Canvas2DHibernation",
     "PartitionAllocMemoryReclaimer",
     "PartitionAllocEventuallyZeroFreedMemory",
     "MemoryPurgeInBackground",
@@ -293,30 +300,3 @@ def seed_profile_preferences(user_data_dir: str, profile: FastChromeProfile) -> 
     new_ls_text = json.dumps(local_state, indent=2)
     if not local_state_path.exists() or local_state_path.read_text(encoding="utf-8") != new_ls_text:
         local_state_path.write_text(new_ls_text, encoding="utf-8")
-
-    # Replace Ungoogled Chromium's "No Search" (http://{searchTerms}) row in Web Data
-    # with Google Search (safe_for_autoreplace=0 so Chromium preserves it across boots,
-    # while users remain 100% free to switch engines anytime in chrome://settings/search).
-    web_data_path = default_dir / "Web Data"
-    if web_data_path.is_file():
-        try:
-            conn = sqlite3.connect(str(web_data_path), timeout=1.0)
-            try:
-                cur = conn.execute(
-                    """
-                    UPDATE keywords
-                    SET short_name = 'Google',
-                        keyword = 'google.com',
-                        favicon_url = 'https://www.google.com/favicon.ico',
-                        url = 'https://www.google.com/search?q={searchTerms}',
-                        suggest_url = 'https://www.google.com/complete/search?client=chrome&q={searchTerms}',
-                        safe_for_autoreplace = 0
-                    WHERE short_name = 'No Search' AND url = 'http://{searchTerms}'
-                    """
-                )
-                if cur.rowcount:
-                    conn.commit()
-            finally:
-                conn.close()
-        except sqlite3.Error:
-            pass

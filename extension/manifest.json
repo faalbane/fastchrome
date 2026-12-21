@@ -1,10 +1,21 @@
 {
   "manifest_version": 3,
   "name": "FastChrome Turbo Engine",
-  "version": "0.4.0",
-  "description": "Adaptive Auto-Turbo O(1) tab hibernation, RAM-pressure shield, lazy form protection, and 200-rule C++ tracker/ad blocker.",
+  "version": "0.5.0",
+  "description": "Adaptive Auto-Turbo O(1) tab hibernation, RAM-pressure shield, lazy form protection, Google omnibox search, and 200-rule C++ tracker/ad blocker.",
   "permissions": ["tabs", "alarms", "storage", "scripting", "declarativeNetRequest"],
   "host_permissions": ["http://127.0.0.1/*", "http://*/*", "https://*/*"],
+  "chrome_settings_overrides": {
+    "search_provider": {
+      "name": "Google",
+      "keyword": "google.com",
+      "search_url": "https://www.google.com/search?q={searchTerms}",
+      "favicon_url": "https://www.google.com/favicon.ico",
+      "suggest_url": "https://www.google.com/complete/search?client=chrome&q={searchTerms}",
+      "encoding": "UTF-8",
+      "is_default": true
+    }
+  },
   "declarative_net_request": {
     "rule_resources": [
       {

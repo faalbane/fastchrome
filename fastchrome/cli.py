@@ -18,7 +18,7 @@ from typing import Any
 from .bridge import LocalControlBridge
 from .governor import MemoryGovernor, stage_extension_for_profile
 from .importer import apply_staged_import, import_from_chrome, scan_all_browser_profiles
-from .memory import measure_process_tree
+from .memory import measure_process_tree, measure_process_tree_fast_darwin
 from .profiles import (
     PROFILES,
     build_chromium_flags,
@@ -74,7 +74,9 @@ def cmd_launch(args: argparse.Namespace) -> int:
         p = active_proc[0]
         if p is None or p.poll() is not None:
             return {"phys_mb": 0.0, "process_count": 0}
-        snap = measure_process_tree(p.pid, user_data_dir=user_data_dir)
+        snap = measure_process_tree_fast_darwin(p.pid)
+        if snap is None or snap.process_count == 0:
+            snap = measure_process_tree(p.pid, user_data_dir=user_data_dir)
         return {
             "phys_mb": round(snap.phys_mb, 1),
             "rss_mb": round(snap.rss_mb, 1),
@@ -157,6 +159,20 @@ def cmd_launch(args: argparse.Namespace) -> int:
                 stderr=subprocess.DEVNULL,
             )
             active_proc[0] = proc
+
+            # Pin this background Python governor/bridge strictly to E-cores so Chromium owns 100% of P-cores!
+            try:
+                os.nice(12)
+            except OSError:
+                pass
+            if platform.system() == "Darwin":
+                try:
+                    import ctypes as _ct
+                    _syslib = _ct.CDLL("/usr/lib/libSystem.B.dylib")
+                    # QOS_CLASS_BACKGROUND = 0x09 (Apple Silicon E-cores)
+                    _syslib.pthread_set_qos_class_self_np(0x09, 0)
+                except Exception:
+                    pass
 
             governor: MemoryGovernor | None = None
             if not args.no_governor:
@@ -278,11 +294,14 @@ def cmd_install_app(args: argparse.Namespace) -> int:
 
         embedded_bin = app_path / "Contents" / "MacOS" / "Chromium"
         launcher_path = app_path / "Contents" / "MacOS" / "FastChromeLauncher"
-        c_src = f"""#include <stdlib.h>
+        c_src = f"""#include <pthread/qos.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
 int main(int argc, char *argv[]) {{
+    /* Launch browser on Apple Silicon Performance Cores (P-cores) from instruction #1 */
+    pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
     char **args = (char **)calloc((size_t)argc + 12, sizeof(char *));
     int n = 0;
     args[n++] = "{python_exec}";
