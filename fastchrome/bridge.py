@@ -331,13 +331,15 @@ class LocalControlBridge:
         self,
         user_data_dir: Path,
         logo_path: Path,
-        on_request_relaunch: Callable[[Path], None] | None = None,
+        on_request_relaunch: Callable[[Path | None], None] | None = None,
         home_override: Path | None = None,
+        get_live_stats: Callable[[], dict[str, Any]] | None = None,
     ) -> None:
         self.user_data_dir = user_data_dir
         self.logo_path = logo_path
         self.on_request_relaunch = on_request_relaunch
         self.home_override = home_override
+        self.get_live_stats = get_live_stats
         self.token = secrets.token_urlsafe(24)
 
         bridge = self
@@ -385,6 +387,9 @@ class LocalControlBridge:
                     else:
                         self.send_response(404)
                         self.end_headers()
+                elif parsed.path == "/api/stats":
+                    stats = bridge.get_live_stats() if bridge.get_live_stats else {}
+                    self._send_json(200, {"ok": True, **stats})
                 elif parsed.path == "/api/profiles":
                     profiles = scan_all_browser_profiles(home=bridge.home_override)
                     self._send_json(
@@ -467,6 +472,10 @@ class LocalControlBridge:
     @property
     def welcome_url(self) -> str:
         return f"http://127.0.0.1:{self.port}/welcome?token={self.token}"
+
+    @property
+    def stats_url(self) -> str:
+        return f"http://127.0.0.1:{self.port}/api/stats?token={self.token}"
 
     @property
     def onboarded_marker(self) -> Path:

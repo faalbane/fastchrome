@@ -4,6 +4,7 @@
   "version": "0.2.0",
   "description": "O(1) infinite-tab native hibernation + zero-overhead C++ tracker/ad-tech blocker for FastChrome.",
   "permissions": ["tabs", "alarms", "storage", "declarativeNetRequest"],
+  "host_permissions": ["http://127.0.0.1/*"],
   "declarative_net_request": {
     "rule_resources": [
       {

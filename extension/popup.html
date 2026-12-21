@@ -35,10 +35,10 @@
       border: 1px solid rgba(16, 185, 129, 0.35); font-weight: 700;
       letter-spacing: 0.3px;
     }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
-    .stat { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
-    .stat .val { font-size: 22px; font-weight: 800; color: #fff; line-height: 1.1; }
-    .stat .lbl { font-size: 11px; color: var(--muted); margin-top: 3px; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+    .stat { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 9px 8px; text-align: center; }
+    .stat .val { font-size: 17px; font-weight: 800; color: #fff; line-height: 1.15; }
+    .stat .lbl { font-size: 10px; color: var(--muted); margin-top: 3px; }
     .btn {
       width: 100%; padding: 9px 12px; border-radius: 9px;
       background: var(--card); color: var(--text); border: 1px solid var(--border);
@@ -75,12 +75,16 @@
 
   <div class="grid">
     <div class="stat">
+      <div class="val" id="ramVal">-</div>
+      <div class="lbl">Live RAM</div>
+    </div>
+    <div class="stat">
       <div class="val" id="hotCount">-</div>
-      <div class="lbl">Active Tabs</div>
+      <div class="lbl">Active</div>
     </div>
     <div class="stat">
       <div class="val" id="hibCount">-</div>
-      <div class="lbl">Sleeping (0 RAM)</div>
+      <div class="lbl">Sleeping</div>
     </div>
   </div>
 

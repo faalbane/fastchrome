@@ -70,10 +70,23 @@ def cmd_launch(args: argparse.Namespace) -> int:
         if p is not None and p.poll() is None:
             p.terminate()
 
+    def _live_stats() -> dict[str, Any]:
+        p = active_proc[0]
+        if p is None or p.poll() is not None:
+            return {"phys_mb": 0.0, "process_count": 0}
+        snap = measure_process_tree(p.pid, user_data_dir=user_data_dir)
+        return {
+            "phys_mb": round(snap.phys_mb, 1),
+            "rss_mb": round(snap.rss_mb, 1),
+            "process_count": snap.process_count,
+            "renderers": snap.by_role_count.get("renderer", 0),
+        }
+
     bridge = LocalControlBridge(
         user_data_dir=user_data_path,
         logo_path=REPO_ROOT / "assets" / "fastchrome-logo.png",
         on_request_relaunch=_trigger_relaunch,
+        get_live_stats=_live_stats,
     )
     bridge.start()
 
@@ -85,6 +98,7 @@ def cmd_launch(args: argparse.Namespace) -> int:
             profile,
             dest_dir=persistent_ext,
             settings_url=bridge.welcome_url,
+            stats_url=bridge.stats_url,
         )
 
     def _shutdown(_sig: int, _frame: object) -> None:

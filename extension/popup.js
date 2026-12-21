@@ -8,6 +8,18 @@ async function refresh() {
     `Tabs put to sleep this session: ${st.totalDiscards}`;
   document.getElementById("statusPill").textContent = st.config.enabled ? "AUTO TURBO" : "PAUSED";
 
+  if (st.config.statsUrl) {
+    fetch(st.config.statsUrl)
+      .then((r) => r.json())
+      .then((d) => {
+        if (d && typeof d.phys_mb === "number") {
+          document.getElementById("ramVal").textContent =
+            d.phys_mb >= 1024 ? `${(d.phys_mb / 1024).toFixed(1)}G` : `${Math.round(d.phys_mb)}M`;
+        }
+      })
+      .catch(() => {});
+  }
+
   const settingsBtn = document.getElementById("settingsBtn");
   if (st.config.settingsUrl) {
     settingsBtn.style.display = "block";

@@ -41,6 +41,7 @@ def stage_extension_for_profile(
     profile: FastChromeProfile,
     dest_dir: Path | None = None,
     settings_url: str | None = None,
+    stats_url: str | None = None,
 ) -> Path:
     """Sync MV3 extension into a deterministic persistent path (or temp dir).
 
@@ -79,6 +80,7 @@ def stage_extension_for_profile(
         "skipAudible": True,
         "whitelist": [],
         "settingsUrl": settings_url or "",
+        "statsUrl": stats_url or "",
     }
     cfg_path = stage_dir / "config.json"
     new_cfg = json.dumps(cfg, indent=2)
@@ -207,7 +209,8 @@ class MemoryGovernor:
         over_budget = snap.phys_mb > self.profile.ram_budget_mb
         hot_limit = max(1, self.profile.hot_tab_limit)
 
-        # Keep frontmost `hot_limit` pages hot; only touch unfrozen or newly excess tabs
+        # Keep frontmost `hot_limit` pages hot when under RAM budget;
+        # when OVER RAM budget (e.g. heavy Gmail/YouTube/X tabs), actively purge/GC ALL non-frontmost background tabs!
         cold_candidates = [
             t for t in page_targets[hot_limit:] if force_aggressive or t["id"] not in self._frozen_targets
         ]
@@ -215,7 +218,7 @@ class MemoryGovernor:
         if force_aggressive or over_budget:
             for t in page_targets[1:hot_limit]:
                 age = now - self._tab_first_seen.get(t["id"], now)
-                if (force_aggressive or age >= self.profile.idle_discard_seconds) and t not in cold_candidates:
+                if (force_aggressive or over_budget or age >= self.profile.idle_discard_seconds) and t not in cold_candidates:
                     cold_candidates.append(t)
 
         # Cap concurrent work per sweep so even 200 tabs finishes in <300ms

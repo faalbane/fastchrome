@@ -73,6 +73,7 @@ async function ensureConfigLoaded() {
       ...DEFAULT_CONFIG,
       ...stored.fastchromeConfig,
       settingsUrl: fileCfg.settingsUrl || stored.fastchromeConfig.settingsUrl || "",
+      statsUrl: fileCfg.statsUrl || stored.fastchromeConfig.statsUrl || "",
     };
   } else {
     cachedConfig = { ...DEFAULT_CONFIG, ...fileCfg };
@@ -117,7 +118,7 @@ async function sweepTabs(forceAllInactive = false) {
 
   const tabs = await chrome.tabs.query({});
   const liveCount = tabs.filter((t) => !t.discarded).length;
-  // Adaptive Auto-Turbo cap: automatically scales down as total tabs climb so RAM stays O(1)
+  // Adaptive Auto-Turbo cap: scales down as total tabs climb so RAM stays O(1)
   const adaptiveHotCap =
     tabs.length >= 40
       ? Math.min(2, cfg.hotTabLimit)
@@ -125,8 +126,8 @@ async function sweepTabs(forceAllInactive = false) {
         ? Math.min(3, cfg.hotTabLimit)
         : Math.max(1, cfg.hotTabLimit);
 
-  // Fast-path exit when below hot cap and not forcing — keeps Cmd+T & light browsing 0ms!
-  if (!forceAllInactive && liveCount <= adaptiveHotCap && tabs.length <= adaptiveHotCap) {
+  // Only short-circuit if there is literally <= 1 live tab (nothing idle to hibernate)
+  if (!forceAllInactive && liveCount <= 1) {
     return { discardedNow: 0 };
   }
 
