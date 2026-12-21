@@ -239,6 +239,7 @@ def cmd_install_app(args: argparse.Namespace) -> int:
 
         # Update Info.plist branding & point executable to our FastChromeLauncher via native PlistBuddy
         plist_path = app_path / "Contents" / "Info.plist"
+        _plist_set(plist_path, "CFBundleIdentifier", "dev.fastchrome.browser")
         _plist_set(plist_path, "CFBundleName", "FastChrome")
         _plist_set(plist_path, "CFBundleDisplayName", "FastChrome")
         _plist_set(plist_path, "CFBundleExecutable", "FastChromeLauncher")
