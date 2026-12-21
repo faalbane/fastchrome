@@ -6,6 +6,7 @@ import json
 import os
 import platform
 import shutil
+import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -292,3 +293,30 @@ def seed_profile_preferences(user_data_dir: str, profile: FastChromeProfile) -> 
     new_ls_text = json.dumps(local_state, indent=2)
     if not local_state_path.exists() or local_state_path.read_text(encoding="utf-8") != new_ls_text:
         local_state_path.write_text(new_ls_text, encoding="utf-8")
+
+    # Replace Ungoogled Chromium's "No Search" (http://{searchTerms}) row in Web Data
+    # with Google Search (safe_for_autoreplace=0 so Chromium preserves it across boots,
+    # while users remain 100% free to switch engines anytime in chrome://settings/search).
+    web_data_path = default_dir / "Web Data"
+    if web_data_path.is_file():
+        try:
+            conn = sqlite3.connect(str(web_data_path), timeout=1.0)
+            try:
+                cur = conn.execute(
+                    """
+                    UPDATE keywords
+                    SET short_name = 'Google',
+                        keyword = 'google.com',
+                        favicon_url = 'https://www.google.com/favicon.ico',
+                        url = 'https://www.google.com/search?q={searchTerms}',
+                        suggest_url = 'https://www.google.com/complete/search?client=chrome&q={searchTerms}',
+                        safe_for_autoreplace = 0
+                    WHERE short_name = 'No Search' AND url = 'http://{searchTerms}'
+                    """
+                )
+                if cur.rowcount:
+                    conn.commit()
+            finally:
+                conn.close()
+        except sqlite3.Error:
+            pass
