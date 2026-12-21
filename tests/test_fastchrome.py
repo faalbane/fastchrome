@@ -182,6 +182,33 @@ class TestFastChromeCore(unittest.TestCase):
             finally:
                 bridge.stop()
 
+    def test_profile_ranking_by_usage(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_home = Path(tmp) / "home"
+            chrome_root = (
+                fake_home / "Library" / "Application Support" / "Google" / "Chrome"
+                if platform.system() == "Darwin"
+                else fake_home / ".config" / "google-chrome"
+            )
+            (chrome_root / "Default").mkdir(parents=True)
+            (chrome_root / "Profile 1").mkdir(parents=True)
+            (chrome_root / "Local State").write_text(
+                json.dumps({
+                    "profile": {
+                        "last_used": "Profile 1",
+                        "info_cache": {
+                            "Default": {"name": "Old Profile", "active_time": 1000.0},
+                            "Profile 1": {"name": "Main Daily", "active_time": 1790000000.0},
+                        },
+                    }
+                }),
+                encoding="utf-8",
+            )
+            ranked = scan_all_browser_profiles(home=fake_home)
+            self.assertEqual(len(ranked), 2)
+            self.assertEqual(ranked[0]["profile_name"], "Main Daily")
+            self.assertEqual(ranked[0]["rank"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

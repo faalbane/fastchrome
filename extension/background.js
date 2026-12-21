@@ -1,13 +1,13 @@
-// FastChrome Turbo Engine v0.3.0 (MV3 Service Worker)
+// FastChrome Turbo Engine v0.3.2 (MV3 Service Worker)
+// - Zero-jitter in-memory tab timestamp cache with debounced session persistence
+// - Zero-delay New Tab (Cmd+T) path (never runs heavy work during new tab open)
 // - O(1) infinite-tab native hibernation via chrome.tabs.discard()
-// - Session-persisted tab activity timestamps (survives MV3 worker sleep)
-// - Deferred cold-boot initialization (zero contention during tab #1 load)
-// - Native C++ declarativeNetRequest tracker/ad-tech blocker toggle
+// - 80-rule native C++ declarativeNetRequest tracker/ad-tech blocker
 
 const DEFAULT_CONFIG = {
   enabled: true,
-  hotTabLimit: 5,
-  idleDiscardSeconds: 90,
+  hotTabLimit: 4,
+  idleDiscardSeconds: 30,
   turboBlocker: true,
   skipPinned: true,
   skipAudible: true,
@@ -17,23 +17,34 @@ const DEFAULT_CONFIG = {
 let totalDiscards = 0;
 let cachedConfig = { ...DEFAULT_CONFIG };
 let configLoaded = false;
+let memActiveMap = null;
+let flushTimer = null;
 let pendingSweepTimer = null;
 
-async function getLastActiveMap() {
+async function ensureActiveMap() {
+  if (memActiveMap !== null) return memActiveMap;
   try {
     const data = await chrome.storage.session.get("lastActiveMap");
-    return data.lastActiveMap || {};
+    memActiveMap = data.lastActiveMap || {};
   } catch (_) {
-    return {};
+    memActiveMap = {};
   }
+  return memActiveMap;
 }
 
-async function setLastActive(tabId, ts) {
-  try {
-    const map = await getLastActiveMap();
-    map[String(tabId)] = ts;
-    await chrome.storage.session.set({ lastActiveMap: map });
-  } catch (_) {}
+function recordActiveFast(tabId, ts) {
+  if (memActiveMap === null) {
+    memActiveMap = {};
+  }
+  memActiveMap[String(tabId)] = ts;
+  if (!flushTimer) {
+    flushTimer = setTimeout(() => {
+      flushTimer = null;
+      if (memActiveMap) {
+        chrome.storage.session.set({ lastActiveMap: memActiveMap }).catch(() => {});
+      }
+    }, 2000);
+  }
 }
 
 async function applyBlockerState(enabled) {
@@ -61,7 +72,6 @@ async function ensureConfigLoaded() {
     cachedConfig = {
       ...DEFAULT_CONFIG,
       ...stored.fastchromeConfig,
-      // Always refresh ephemeral localhost settingsUrl from current launch's config.json
       settingsUrl: fileCfg.settingsUrl || stored.fastchromeConfig.settingsUrl || "",
     };
   } else {
@@ -106,37 +116,32 @@ async function sweepTabs(forceAllInactive = false) {
   if (!cfg.enabled && !forceAllInactive) return { discardedNow: 0 };
 
   const tabs = await chrome.tabs.query({});
-  const now = Date.now();
-  const activeMap = await getLastActiveMap();
-  let mapDirty = false;
+  const liveCount = tabs.filter((t) => !t.discarded).length;
+  // Fast-path exit when below hot cap and not forcing — keeps Cmd+T & light browsing 0ms!
+  if (!forceAllInactive && liveCount <= Math.max(1, cfg.hotTabLimit) && tabs.length <= cfg.hotTabLimit) {
+    return { discardedNow: 0 };
+  }
 
+  const now = Date.now();
+  const activeMap = await ensureActiveMap();
   const liveIds = new Set();
   for (const tab of tabs) {
     const key = String(tab.id);
     liveIds.add(key);
     if (!(key in activeMap)) {
       activeMap[key] = tab.active ? now : now - 5000;
-      mapDirty = true;
     } else if (tab.active) {
       activeMap[key] = now;
-      mapDirty = true;
     }
   }
   for (const key of Object.keys(activeMap)) {
-    if (!liveIds.has(key)) {
-      delete activeMap[key];
-      mapDirty = true;
-    }
-  }
-  if (mapDirty) {
-    chrome.storage.session.set({ lastActiveMap: activeMap }).catch(() => {});
+    if (!liveIds.has(key)) delete activeMap[key];
   }
 
   const candidates = tabs
     .filter((t) => !isProtectedTab(t, cfg))
     .sort((a, b) => (activeMap[String(a.id)] || 0) - (activeMap[String(b.id)] || 0));
 
-  const liveCount = tabs.filter((t) => !t.discarded).length;
   const excess = Math.max(0, liveCount - Math.max(1, cfg.hotTabLimit));
   const toDiscard = new Set();
 
@@ -156,22 +161,22 @@ async function sweepTabs(forceAllInactive = false) {
   }
 
   let discardedNow = 0;
-  for (const tabId of toDiscard) {
-    try {
-      await chrome.tabs.discard(tabId);
-      discardedNow += 1;
-      totalDiscards += 1;
-    } catch (_) {}
+  if (toDiscard.size > 0) {
+    const results = await Promise.allSettled(
+      Array.from(toDiscard).map((tabId) => chrome.tabs.discard(tabId))
+    );
+    discardedNow = results.filter((r) => r.status === "fulfilled").length;
+    totalDiscards += discardedNow;
   }
 
   if (discardedNow > 0) {
-    await chrome.storage.local.set({ totalDiscards });
+    chrome.storage.local.set({ totalDiscards }).catch(() => {});
   }
   await updateBadge(tabs.filter((t) => t.discarded).length + discardedNow);
   return { discardedNow };
 }
 
-function scheduleSweep(delayMs = 1000) {
+function scheduleSweep(delayMs = 1200) {
   if (pendingSweepTimer) clearTimeout(pendingSweepTimer);
   pendingSweepTimer = setTimeout(() => {
     pendingSweepTimer = null;
@@ -193,7 +198,6 @@ async function updateBadge(knownHibernated = null) {
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.alarms.create("fastchrome-sweep", { periodInMinutes: 0.5 });
-  // Defer heavy boot reads so initial tab #1 load experiences zero contention
   setTimeout(async () => {
     const cfg = await ensureConfigLoaded();
     await applyBlockerState(Boolean(cfg.turboBlocker));
@@ -210,25 +214,30 @@ chrome.runtime.onStartup.addListener(() => {
 });
 
 chrome.tabs.onActivated.addListener(({ tabId }) => {
-  setLastActive(tabId, Date.now());
-  scheduleSweep(400);
+  // Pure synchronous RAM update — zero storage IPC on tab switch!
+  recordActiveFast(tabId, Date.now());
+  scheduleSweep(800);
 });
 
 chrome.tabs.onCreated.addListener((tab) => {
   if (tab.id !== undefined) {
-    setLastActive(tab.id, Date.now());
+    recordActiveFast(tab.id, Date.now());
   }
-  scheduleSweep(1500);
+  // Never disturb Cmd+T new tab paint — sweep runs after page finishes loading
 });
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   if (changeInfo.status === "complete") {
-    setLastActive(tabId, tab.active ? Date.now() : Date.now() - 2000);
-    scheduleSweep(900);
+    const url = tab.url || "";
+    if (url.startsWith("http://") || url.startsWith("https://")) {
+      recordActiveFast(tabId, tab.active ? Date.now() : Date.now() - 2000);
+      scheduleSweep(1000);
+    }
   }
 });
 
-chrome.tabs.onRemoved.addListener(() => {
+chrome.tabs.onRemoved.addListener((tabId) => {
+  if (memActiveMap) delete memActiveMap[String(tabId)];
   updateBadge();
 });
 

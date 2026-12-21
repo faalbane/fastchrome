@@ -257,7 +257,9 @@ def seed_profile_preferences(user_data_dir: str, profile: FastChromeProfile) -> 
         "notifications": 2,
     }
 
-    prefs_path.write_text(json.dumps(prefs, indent=2), encoding="utf-8")
+    new_prefs_text = json.dumps(prefs, indent=2)
+    if not prefs_path.exists() or prefs_path.read_text(encoding="utf-8") != new_prefs_text:
+        prefs_path.write_text(new_prefs_text, encoding="utf-8")
 
     local_state_path = Path(user_data_dir) / "Local State"
     local_state: dict = {}
@@ -268,4 +270,6 @@ def seed_profile_preferences(user_data_dir: str, profile: FastChromeProfile) -> 
             local_state = {}
     local_state.setdefault("user_experience_metrics", {})["reporting_enabled"] = False
     local_state.setdefault("background_mode", {})["enabled"] = False
-    local_state_path.write_text(json.dumps(local_state, indent=2), encoding="utf-8")
+    new_ls_text = json.dumps(local_state, indent=2)
+    if not local_state_path.exists() or local_state_path.read_text(encoding="utf-8") != new_ls_text:
+        local_state_path.write_text(new_ls_text, encoding="utf-8")

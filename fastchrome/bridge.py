@@ -107,6 +107,12 @@ WELCOME_HTML = """<!DOCTYPE html>
       font-size: 10.5px; padding: 2px 7px; border-radius: 6px;
       background: #1e293b; color: #cbd5e1;
     }
+    .tag-top {
+      background: rgba(249,115,22,0.18); color: #fdba74; border: 1px solid rgba(249,115,22,0.4); font-weight: 700;
+    }
+    .rank-note {
+      font-size: 11.5px; color: var(--muted); font-weight: 500; margin-left: 8px;
+    }
     .btn {
       border: none;
       border-radius: 9px;
@@ -167,7 +173,7 @@ WELCOME_HTML = """<!DOCTYPE html>
 
     <div class="panel">
       <div class="panel-head">
-        <h2>Import from Existing Browser (Stay Logged In)</h2>
+        <h2>Import from Existing Browser <span class="rank-note">· Ranked by time &amp; recent usage</span></h2>
         <label class="toggle-lbl">
           <input type="checkbox" id="includeCookies" checked />
           Import Login Cookies (macOS Keychain prompt)
@@ -227,15 +233,17 @@ WELCOME_HTML = """<!DOCTYPE html>
           const row = document.createElement("div");
           row.className = "prof";
           const emailLine = p.user ? ` · ${p.user}` : "";
+          const activePart = p.active_label ? ` · ${p.active_label}` : "";
           const tags = [];
+          if (p.rank === 1) tags.push('<span class="tag tag-top">🔥 #1 Most Used</span>');
           if (p.has_cookies) tags.push('<span class="tag">Login Cookies</span>');
           if (p.has_bookmarks) tags.push('<span class="tag">Bookmarks</span>');
-          tags.push('<span class="tag">History &amp; Storage</span>');
+          if (p.history_mb > 0) tags.push(`<span class="tag">${p.history_mb} MB History</span>`);
 
           row.innerHTML = `
             <div>
               <div class="prof-title">${p.browser_name} — ${p.profile_name}</div>
-              <div class="prof-sub">Folder: ${p.profile_dir}${emailLine}</div>
+              <div class="prof-sub">Folder: ${p.profile_dir}${emailLine}${activePart}</div>
               <div class="tags">${tags.join("")}</div>
             </div>
           `;
@@ -414,7 +422,7 @@ class LocalControlBridge:
                     bridge.set_flames_theme_enabled(enabled)
                     self._send_json(200, {"ok": True, "flames_theme": enabled})
                     if bridge.on_request_relaunch is not None:
-                        threading.Timer(0.35, bridge.on_request_relaunch, args=(None,)).start()
+                        threading.Timer(0.06, bridge.on_request_relaunch, args=(None,)).start()
                     return
 
                 if parsed.path == "/api/import":
@@ -443,7 +451,7 @@ class LocalControlBridge:
                             },
                         )
                         if bridge.on_request_relaunch is not None:
-                            threading.Timer(0.4, bridge.on_request_relaunch, args=(staged_dir,)).start()
+                            threading.Timer(0.06, bridge.on_request_relaunch, args=(staged_dir,)).start()
                     except Exception as exc:
                         if staged_dir.exists():
                             shutil.rmtree(staged_dir, ignore_errors=True)

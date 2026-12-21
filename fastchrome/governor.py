@@ -57,9 +57,15 @@ def stage_extension_for_profile(
     for item in source_ext_dir.iterdir():
         dest = stage_dir / item.name
         if item.is_dir():
-            if dest.exists():
-                shutil.rmtree(dest)
-            shutil.copytree(item, dest)
+            dest.mkdir(parents=True, exist_ok=True)
+            for sub in item.iterdir():
+                sub_dest = dest / sub.name
+                if sub.is_file() and (
+                    (not sub_dest.exists())
+                    or sub.stat().st_mtime > sub_dest.stat().st_mtime
+                    or sub.stat().st_size != sub_dest.stat().st_size
+                ):
+                    shutil.copy2(sub, sub_dest)
         elif item.is_file():
             if (not dest.exists()) or item.stat().st_mtime > dest.stat().st_mtime or item.stat().st_size != dest.stat().st_size:
                 shutil.copy2(item, dest)
