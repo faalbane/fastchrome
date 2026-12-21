@@ -190,6 +190,8 @@ def cmd_install_app(args: argparse.Namespace) -> int:
         return 1
 
     target_dir = Path(os.path.expanduser(args.app_dir))
+    if not os.access(target_dir, os.W_OK) and args.app_dir == "/Applications":
+        target_dir = Path.home() / "Applications"
     app_path = target_dir / "FastChrome.app"
     macos_dir = app_path / "Contents" / "MacOS"
     res_dir = app_path / "Contents" / "Resources"
@@ -347,8 +349,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_launch.add_argument("urls", nargs="*", help="Optional URLs to open on launch")
     p_launch.set_defaults(func=cmd_launch)
 
-    p_app = sub.add_parser("install-app", help="Install native macOS FastChrome.app into ~/Applications")
-    p_app.add_argument("--app-dir", default="~/Applications", help="Destination Applications directory")
+    p_app = sub.add_parser("install-app", help="Install native macOS FastChrome.app into /Applications")
+    p_app.add_argument("--app-dir", default="/Applications", help="Destination Applications directory")
     p_app.add_argument("--profile", choices=list(PROFILES), default="max")
     p_app.set_defaults(func=cmd_install_app)
 

@@ -174,9 +174,9 @@ WELCOME_HTML = """<!DOCTYPE html>
     <div class="panel">
       <div class="panel-head">
         <h2>Import from Existing Browser <span class="rank-note">· Ranked by time &amp; recent usage</span></h2>
-        <label class="toggle-lbl">
+        <label class="toggle-lbl" title="macOS shows 2 Keychain prompts (Chrome &amp; FastChrome) to securely re-encrypt login cookies">
           <input type="checkbox" id="includeCookies" checked />
-          Import Login Cookies (macOS Keychain prompt)
+          Import Login Cookies (2 macOS Keychain prompts: Chrome → FastChrome)
         </label>
       </div>
       <div id="profilesList" class="list">
