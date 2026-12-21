@@ -117,8 +117,16 @@ async function sweepTabs(forceAllInactive = false) {
 
   const tabs = await chrome.tabs.query({});
   const liveCount = tabs.filter((t) => !t.discarded).length;
+  // Adaptive Auto-Turbo cap: automatically scales down as total tabs climb so RAM stays O(1)
+  const adaptiveHotCap =
+    tabs.length >= 40
+      ? Math.min(2, cfg.hotTabLimit)
+      : tabs.length >= 15
+        ? Math.min(3, cfg.hotTabLimit)
+        : Math.max(1, cfg.hotTabLimit);
+
   // Fast-path exit when below hot cap and not forcing — keeps Cmd+T & light browsing 0ms!
-  if (!forceAllInactive && liveCount <= Math.max(1, cfg.hotTabLimit) && tabs.length <= cfg.hotTabLimit) {
+  if (!forceAllInactive && liveCount <= adaptiveHotCap && tabs.length <= adaptiveHotCap) {
     return { discardedNow: 0 };
   }
 
@@ -142,7 +150,7 @@ async function sweepTabs(forceAllInactive = false) {
     .filter((t) => !isProtectedTab(t, cfg))
     .sort((a, b) => (activeMap[String(a.id)] || 0) - (activeMap[String(b.id)] || 0));
 
-  const excess = Math.max(0, liveCount - Math.max(1, cfg.hotTabLimit));
+  const excess = Math.max(0, liveCount - adaptiveHotCap);
   const toDiscard = new Set();
 
   if (forceAllInactive) {

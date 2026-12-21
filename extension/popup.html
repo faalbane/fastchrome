@@ -2,22 +2,21 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>FastChrome Engine</title>
+  <title>FastChrome</title>
   <style>
     :root {
       color-scheme: dark;
       --bg: #070b14;
       --card: #111827;
       --border: #1f2937;
-      --accent: #f97316;
       --green: #10b981;
-      --text: #f1f5f9;
+      --text: #f8fafc;
       --muted: #94a3b8;
     }
     body {
       margin: 0;
       padding: 14px;
-      width: 310px;
+      width: 276px;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
@@ -27,96 +26,79 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 10px;
+      margin-bottom: 12px;
     }
     .brand { font-weight: 800; font-size: 15px; letter-spacing: 0.2px; }
     .pill {
-      font-size: 11px; padding: 2px 8px; border-radius: 999px;
-      background: rgba(16, 185, 129, 0.16); color: var(--green);
+      font-size: 10.5px; padding: 3px 8px; border-radius: 999px;
+      background: rgba(16, 185, 129, 0.14); color: var(--green);
       border: 1px solid rgba(16, 185, 129, 0.35); font-weight: 700;
-    }
-    .modes {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 4px;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 9px;
-      padding: 4px;
-      margin-bottom: 12px;
-    }
-    .mode-btn {
-      background: transparent;
-      border: none;
-      color: var(--muted);
-      padding: 6px 4px;
-      border-radius: 6px;
-      font-size: 11.5px;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    .mode-btn.active {
-      background: linear-gradient(135deg, #f97316, #ef4444);
-      color: #fff;
+      letter-spacing: 0.3px;
     }
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
-    .stat { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
-    .stat .val { font-size: 21px; font-weight: 800; color: #fff; }
-    .stat .lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .stat { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+    .stat .val { font-size: 22px; font-weight: 800; color: #fff; line-height: 1.1; }
+    .stat .lbl { font-size: 11px; color: var(--muted); margin-top: 3px; }
     .btn {
-      width: 100%; padding: 9px 12px; border: none; border-radius: 8px;
-      background: var(--green); color: #022c22; font-weight: 700;
-      cursor: pointer; margin-bottom: 8px;
+      width: 100%; padding: 9px 12px; border-radius: 9px;
+      background: var(--card); color: var(--text); border: 1px solid var(--border);
+      font-weight: 600; font-size: 12.5px; cursor: pointer; margin-bottom: 8px;
+      text-align: center;
     }
-    .btn:hover { filter: brightness(1.08); }
-    .btn-sec { background: var(--card); color: var(--text); border: 1px solid var(--border); font-weight: 600; }
-    .btn-sec:hover { background: #1e293b; }
-    .row { display: flex; justify-content: space-between; align-items: center; margin: 7px 0; color: var(--muted); }
-    input[type="number"] {
-      width: 64px; background: var(--card); color: var(--text);
-      border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px; text-align: right;
+    .btn:hover { background: #1a2436; border-color: #334155; }
+    .btn-primary {
+      background: linear-gradient(135deg, #f97316, #ef4444);
+      color: #fff; border: none; font-weight: 700;
     }
-    .footer { margin-top: 10px; font-size: 11px; color: var(--muted); text-align: center; }
+    .btn-primary:hover { filter: brightness(1.08); }
+    details { margin-top: 4px; }
+    summary {
+      list-style: none; cursor: pointer; text-align: center;
+      font-size: 11px; color: var(--muted); padding: 4px 0; user-select: none;
+    }
+    summary:hover { color: var(--text); }
+    .adv {
+      margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border);
+    }
+    .row {
+      display: flex; justify-content: space-between; align-items: center;
+      margin: 6px 0 8px; font-size: 12px; color: var(--muted);
+    }
+    .footer { margin-top: 6px; font-size: 10.5px; color: var(--muted); text-align: center; }
   </style>
 </head>
 <body>
   <div class="header">
     <span class="brand">🔥 FastChrome</span>
-    <span class="pill" id="statusPill">MAX SPEED</span>
-  </div>
-
-  <div class="modes" role="group" aria-label="Memory & Speed Preset">
-    <button class="mode-btn" data-preset="max">🔥 Max</button>
-    <button class="mode-btn" data-preset="ultra">🧊 Ultra</button>
-    <button class="mode-btn" data-preset="multitask">⚡ Multi</button>
+    <span class="pill" id="statusPill">AUTO TURBO</span>
   </div>
 
   <div class="grid">
     <div class="stat">
       <div class="val" id="hotCount">-</div>
-      <div class="lbl">Hot Tabs in RAM</div>
+      <div class="lbl">Active Tabs</div>
     </div>
     <div class="stat">
       <div class="val" id="hibCount">-</div>
-      <div class="lbl">Hibernated (0 RAM)</div>
+      <div class="lbl">Sleeping (0 RAM)</div>
     </div>
   </div>
-  <button class="btn" id="hibNow">⚡ Hibernate Inactive Tabs Now</button>
-  <button class="btn btn-sec" id="whitelistBtn">Keep This Site Awake</button>
-  <div class="row">
-    <label for="blockerToggle">C++ Tracker/Ad Turbo Blocker</label>
-    <input id="blockerToggle" type="checkbox" />
-  </div>
-  <div class="row">
-    <label for="hotLimit">Max Hot Tabs in RAM</label>
-    <input id="hotLimit" type="number" min="1" max="50" />
-  </div>
-  <div class="row">
-    <label for="idleSec">Idle Hibernate (sec)</label>
-    <input id="idleSec" type="number" min="10" max="3600" />
-  </div>
-  <button class="btn btn-sec" id="settingsBtn" style="margin-top:8px;">⚙️ Settings &amp; Import from Chrome</button>
-  <div class="footer" id="footerStats">Total hibernations: 0</div>
+
+  <button class="btn" id="whitelistBtn">Keep This Site Awake</button>
+  <button class="btn btn-primary" id="settingsBtn">⚙️ Settings &amp; Import from Chrome</button>
+
+  <details>
+    <summary>Advanced ▾</summary>
+    <div class="adv">
+      <button class="btn" id="hibNow">⚡ Sleep Inactive Tabs Now</button>
+      <div class="row">
+        <label for="blockerToggle">Ad &amp; Tracker Turbo Blocker</label>
+        <input id="blockerToggle" type="checkbox" />
+      </div>
+      <div class="footer" id="footerStats">Tabs put to sleep: 0</div>
+    </div>
+  </details>
+
   <script src="popup.js"></script>
 </body>
 </html>
