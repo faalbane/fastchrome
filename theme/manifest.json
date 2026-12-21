@@ -7,7 +7,7 @@
     "images": {
       "theme_frame": "images/frame.png",
       "theme_frame_inactive": "images/frame_inactive.png",
-      "theme_ntp_background": "images/ntp.jpg"
+      "theme_ntp_background": "images/ntp.png"
     },
     "colors": {
       "frame": [14, 9, 10],

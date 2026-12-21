@@ -232,6 +232,10 @@ def cmd_install_app(args: argparse.Namespace) -> int:
         res_dir = app_path / "Contents" / "Resources"
         if custom_icns.is_file():
             shutil.copy2(custom_icns, res_dir / "app.icns")
+            # Remove Chromium's compiled Assets.car so macOS renders our flaming app.icns in the Dock!
+            assets_car = res_dir / "Assets.car"
+            if assets_car.exists():
+                assets_car.unlink()
 
         # Update Info.plist branding & point executable to our FastChromeLauncher via native PlistBuddy
         plist_path = app_path / "Contents" / "Info.plist"
@@ -239,6 +243,11 @@ def cmd_install_app(args: argparse.Namespace) -> int:
         _plist_set(plist_path, "CFBundleDisplayName", "FastChrome")
         _plist_set(plist_path, "CFBundleExecutable", "FastChromeLauncher")
         _plist_set(plist_path, "CFBundleIconFile", "app.icns")
+        subprocess.run(
+            [plistbuddy, "-c", "Delete :CFBundleIconName", str(plist_path)],
+            capture_output=True,
+            check=False,
+        )
         _plist_set(
             plist_path,
             "NSLocalNetworkUsageDescription",
