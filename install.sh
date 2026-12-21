@@ -16,7 +16,7 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
   fi
   SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   chmod +x "$SCRIPT_DIR/bin/fastchrome"
-  "$SCRIPT_DIR/bin/fastchrome" install-app --profile turbo
+  "$SCRIPT_DIR/bin/fastchrome" install-app --profile max
   "$SCRIPT_DIR/bin/fastchrome" doctor
   echo ""
   echo "✅ Done! Launch FastChrome from Spotlight/Applications or run: ./bin/fastchrome launch"

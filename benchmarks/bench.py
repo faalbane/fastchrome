@@ -103,6 +103,7 @@ def benchmark_candidate(
     server: WorkloadServer,
     tab_counts: list[int],
     fastchrome_profile_name: str | None = None,
+    strict_isolation: bool = False,
     headless: bool = True,
     settle_sec: float = 6.0,
 ) -> dict[str, Any]:
@@ -123,9 +124,14 @@ def benchmark_candidate(
             extra_flags.append("--headless=new")
 
         if fastchrome_profile_name is not None:
-            profile = PROFILES[fastchrome_profile_name]
+            from dataclasses import replace
+            profile = replace(PROFILES[fastchrome_profile_name], strict_site_isolation=strict_isolation)
             seed_profile_preferences(tmp_profile, profile)
-            staged_ext = stage_extension_for_profile(REPO_ROOT / "extension", profile)
+            staged_ext = stage_extension_for_profile(
+                REPO_ROOT / "extension",
+                profile,
+                dest_dir=Path(tmp_profile) / "FastChromeEngine",
+            )
             flags = build_chromium_flags(
                 profile=profile,
                 user_data_dir=tmp_profile,
@@ -288,22 +294,24 @@ def main() -> int:
     headless = not args.windowed
 
     candidates = [
-        ("Google Chrome (stock)", chrome_bin, None),
-        ("Ungoogled Chromium (stock)", chromium_bin, None),
-        ("FastChrome (turbo)", chromium_bin, "turbo"),
-        ("FastChrome (ultra)", chromium_bin, "ultra"),
+        ("Google Chrome (stock)", chrome_bin, None, False),
+        ("Ungoogled Chromium (stock)", chromium_bin, None, False),
+        ("FastChrome (default)", chromium_bin, "max", False),
+        ("FastChrome (ultra)", chromium_bin, "ultra", False),
+        ("FastChrome (strict-iso)", chromium_bin, "max", True),
     ]
 
     with WorkloadServer() as server:
         print(f"Local multi-origin workload server running on port {server.port} (headless={headless})", flush=True)
         rows = []
-        for name, binary, profile_name in candidates:
+        for name, binary, profile_name, strict_iso in candidates:
             row = benchmark_candidate(
                 name=name,
                 binary=binary,
                 server=server,
                 tab_counts=tab_counts,
                 fastchrome_profile_name=profile_name,
+                strict_isolation=strict_iso,
                 headless=headless,
                 settle_sec=args.settle,
             )

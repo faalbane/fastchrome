@@ -4,17 +4,20 @@
 <text x="32" y="54" fill="#94a3b8" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="12">Identical Chromium 159 milestone · Fresh profiles · Local multi-origin workload (100 tabs peak)</text>
 <text x="32" y="88" fill="#cbd5e1" font-family="-apple-system,sans-serif" font-size="13" font-weight="700">DOM + JS + Canvas Workload (ms)</text>
 <text x="32" y="126" fill="#e2e8f0" font-family="-apple-system,sans-serif" font-size="11.5">Chrome (stock)</text>
-<rect x="164" y="112" width="176.5" height="20" rx="4" fill="#ef4444"/>
-<text x="348.5" y="126" fill="#f8fafc" font-family="-apple-system,sans-serif" font-size="11.5" font-weight="700">167 ms</text>
+<rect x="164" y="112" width="186.4" height="20" rx="4" fill="#ef4444"/>
+<text x="358.4" y="126" fill="#f8fafc" font-family="-apple-system,sans-serif" font-size="11.5" font-weight="700">1384 ms</text>
 <text x="32" y="170" fill="#e2e8f0" font-family="-apple-system,sans-serif" font-size="11.5">Chromium (stock)</text>
-<rect x="164" y="156" width="104.4" height="20" rx="4" fill="#f59e0b"/>
-<text x="276.4" y="170" fill="#f8fafc" font-family="-apple-system,sans-serif" font-size="11.5" font-weight="700">99 ms</text>
-<text x="32" y="214" fill="#e2e8f0" font-family="-apple-system,sans-serif" font-size="11.5">FastChrome (turbo)</text>
-<rect x="164" y="200" width="126.1" height="20" rx="4" fill="#10b981"/>
-<text x="298.1" y="214" fill="#f8fafc" font-family="-apple-system,sans-serif" font-size="11.5" font-weight="700">120 ms</text>
+<rect x="164" y="156" width="20.5" height="20" rx="4" fill="#f59e0b"/>
+<text x="192.5" y="170" fill="#f8fafc" font-family="-apple-system,sans-serif" font-size="11.5" font-weight="700">152 ms</text>
+<text x="32" y="214" fill="#e2e8f0" font-family="-apple-system,sans-serif" font-size="11.5">FastChrome (default)</text>
+<rect x="164" y="200" width="20.2" height="20" rx="4" fill="#10b981"/>
+<text x="192.2" y="214" fill="#f8fafc" font-family="-apple-system,sans-serif" font-size="11.5" font-weight="700">150 ms</text>
 <text x="32" y="258" fill="#e2e8f0" font-family="-apple-system,sans-serif" font-size="11.5">FastChrome (ultra)</text>
-<rect x="164" y="244" width="186.4" height="20" rx="4" fill="#06b6d4"/>
-<text x="358.4" y="258" fill="#f8fafc" font-family="-apple-system,sans-serif" font-size="11.5" font-weight="700">177 ms</text>
+<rect x="164" y="244" width="13.5" height="20" rx="4" fill="#06b6d4"/>
+<text x="185.5" y="258" fill="#f8fafc" font-family="-apple-system,sans-serif" font-size="11.5" font-weight="700">100 ms</text>
+<text x="32" y="302" fill="#e2e8f0" font-family="-apple-system,sans-serif" font-size="11.5">FastChrome (strict-iso)</text>
+<rect x="164" y="288" width="18.3" height="20" rx="4" fill="#8b5cf6"/>
+<text x="190.3" y="302" fill="#f8fafc" font-family="-apple-system,sans-serif" font-size="11.5" font-weight="700">136 ms</text>
 <text x="468" y="88" fill="#cbd5e1" font-family="-apple-system,sans-serif" font-size="13" font-weight="700">OS Processes Spawned at 100 Tabs</text>
 <text x="468" y="126" fill="#e2e8f0" font-family="-apple-system,sans-serif" font-size="11.5">Chrome (stock)</text>
 <rect x="600" y="112" width="178.0" height="20" rx="4" fill="#ef4444"/>
@@ -22,10 +25,13 @@
 <text x="468" y="170" fill="#e2e8f0" font-family="-apple-system,sans-serif" font-size="11.5">Chromium (stock)</text>
 <rect x="600" y="156" width="176.3" height="20" rx="4" fill="#f59e0b"/>
 <text x="784.3" y="170" fill="#f8fafc" font-family="-apple-system,sans-serif" font-size="11.5" font-weight="700">107 procs</text>
-<text x="468" y="214" fill="#e2e8f0" font-family="-apple-system,sans-serif" font-size="11.5">FastChrome (turbo)</text>
-<rect x="600" y="200" width="18.1" height="20" rx="4" fill="#10b981"/>
-<text x="626.1" y="214" fill="#f8fafc" font-family="-apple-system,sans-serif" font-size="11.5" font-weight="700">11 procs</text>
+<text x="468" y="214" fill="#e2e8f0" font-family="-apple-system,sans-serif" font-size="11.5">FastChrome (default)</text>
+<rect x="600" y="200" width="16.5" height="20" rx="4" fill="#10b981"/>
+<text x="624.5" y="214" fill="#f8fafc" font-family="-apple-system,sans-serif" font-size="11.5" font-weight="700">10 procs</text>
 <text x="468" y="258" fill="#e2e8f0" font-family="-apple-system,sans-serif" font-size="11.5">FastChrome (ultra)</text>
 <rect x="600" y="244" width="14.8" height="20" rx="4" fill="#06b6d4"/>
 <text x="622.8" y="258" fill="#f8fafc" font-family="-apple-system,sans-serif" font-size="11.5" font-weight="700">9 procs</text>
+<text x="468" y="302" fill="#e2e8f0" font-family="-apple-system,sans-serif" font-size="11.5">FastChrome (strict-iso)</text>
+<rect x="600" y="288" width="16.5" height="20" rx="4" fill="#8b5cf6"/>
+<text x="624.5" y="302" fill="#f8fafc" font-family="-apple-system,sans-serif" font-size="11.5" font-weight="700">10 procs</text>
 </svg>

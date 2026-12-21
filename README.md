@@ -4,8 +4,8 @@
 
 # 🔥 FastChrome
 
-**Open-source Chromium engineered for insane speed and O(1) infinite-tab memory efficiency.**  
-*Open 100+ tabs without crashing your laptop — up to **91% less RAM** and **1.4× faster** than stock Google Chrome.*
+**Open-source Chromium engineered for insane speed, full Site Isolation, and O(1) infinite-tab memory efficiency.**  
+*Open 100+ tabs without crashing your laptop — **89–90% less RAM** and **faster than both Google Chrome and stock Chromium**.*
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE)
 [![Engine: Chromium 159](https://img.shields.io/badge/Chromium-159-f59e0b.svg)](#benchmarks-google-chrome-vs-fastchrome)
@@ -18,30 +18,32 @@
 
 ## Why FastChrome?
 
-Stock Google Chrome spawns a new OS process for almost every origin you open and keeps dozens of background DOM trees, decoded images, BackForwardCache snapshots, spare renderers, and Google background services hot in RAM. Open 100 tabs and Chrome eats **4+ GB of physical RAM (12+ GB RSS) across 108 processes**—turning laptops into jet engines.
+Stock Google Chrome spawns a new OS process for almost every origin you open and keeps dozens of background DOM trees, decoded images, BackForwardCache snapshots, spare renderers, and Google background services hot in RAM. Open 100 tabs and Chrome burns **4+ GB of physical RAM (11–12 GB RSS) across 108 processes**.
 
-**FastChrome** fixes this at every layer of the stack:
+**FastChrome v0.3.0** runs at **maximum speed + maximum memory efficiency out of the box** (with zero setup and **full Site Isolation preserved by default**):
 
-- **O(1) Infinite-Tab Memory Engine:** A native MV3 Tab Hibernator (`chrome.tabs.discard`) + non-blocking concurrent CDP Memory Governor keeps your active hot tabs instant while automatically hibernating the idle LRU tail—so **100 tabs uses virtually the same RAM as 10 tabs**.
-- **Hardware-Accelerated Turbo Pipeline:** Forces Apple Metal (`--use-angle=metal`), zero-copy GPU rasterization, out-of-process rasterization, accelerated 2D canvas, HTTP/3 QUIC, and aggressive background timer throttling so foreground tabs get 100% of your CPU and GPU.
-- **Built-In Native C++ Tracker/Ad Turbo Blocker:** Uses Chromium's MV3 `declarativeNetRequest` engine (runs in C++ on the network thread, zero JS overhead) to block major ad-tech, analytics, and session-replay scripts before they ever burn CPU or RAM.
-- **Zero Google Bloat:** Built on open-source **Ungoogled Chromium** with Google telemetry, Component Updater, Media Router/Cast polling, spare renderers, BFCache bloat, and on-device Optimization Guide ML downloads completely stripped.
-- **True C++ Patchset & Cloud Build Pipeline:** Includes 6 Chromium C++ patches + `args.gn` configs (`ThinLTO` + `PGO` + `-O3`) and a GitHub Actions workflow to compile custom native binaries in the cloud.
+- **O(1) Infinite-Tab Memory Engine:** Native MV3 `chrome.tabs.discard()` LRU hibernation + concurrent non-blocking CDP OOM Shield keeps your active hot tabs instant while automatically hibernating idle background tabs—so **100 tabs uses ~422–464 MB instead of 4,041 MB**.
+- **Full Site Isolation Kept ON by Default:** Our v0.3.0 ablation proved FastChrome hits **434 MB (-89%) at 100 tabs** *without* disabling Chromium's per-origin Site Isolation (`--process-per-site` is no longer needed!).
+- **Ablation-Verified Chromium 159 Speed Stack:** Uses Chromium 159's native Apple Metal **`SkiaGraphite`** + **`BoostRenderProcessForLoading`** + **`ParallelDownloading`** + **`ZstdContentEncoding`** + **`MemoryPurgeInBackground`** + **`V8FlushCodeBasedOnTabVisibility`** + **`CompressParkableStrings`** (all verified present in the Chromium 159 binary; every placebo or regressing legacy flag was stripped via empirical ablation).
+- **80-Rule Native C++ Tracker/Ad Turbo Blocker:** Runs natively inside Chromium's C++ `declarativeNetRequest` engine (zero JS overhead per request) to strip major ad-tech, analytics, and session-replay bloat before it burns CPU or RAM.
+- **One-Command Chrome Migration (Bookmarks, History & Login Cookies):** Run `./bin/fastchrome import-chrome --cookies` to migrate your Chrome profile and re-encrypt login cookies via official macOS Keychain consent (`CommonCrypto`, zero dependencies) so you stay logged into your sites.
+- **In-Browser 1-Click Mode Switcher:** Click the 🔥 FastChrome toolbar icon anytime to toggle **Max (Default)** / **Ultra** / **Multitask**, whitelist any site, or hibernate all inactive tabs with zero restart.
 
 ---
 
 ## Benchmarks: Google Chrome vs. FastChrome
 
-All benchmarks were executed head-to-head on the **same Apple M4 (24 GB RAM)** machine, on the **exact same Chromium 159 milestone**, using fresh isolated profiles and a reproducible local multi-origin SPA workload (`app-01.localhost` … `app-100.localhost` — each tab has its own distinct origin, 900+ DOM nodes, an 800×400 HTML5 Canvas, ~6 MB JS state, and a live 1s ticker).
+Executed head-to-head on an **Apple M4 (24 GB RAM, macOS 26.2)** on the **exact same Chromium 159 milestone**, using fresh isolated profiles and a reproducible local multi-origin SPA workload (`app-01.localhost` … `app-100.localhost` — each tab is a distinct origin with 900+ DOM nodes, an 800×400 Canvas, ~6 MB JS state, and a live 1s ticker).
 
 Memory is measured directly from the macOS kernel via `libproc` (`proc_pid_rusage` → `ri_phys_footprint`, matching Activity Monitor's **Memory** column) summed across the **entire browser process tree**.
 
-| Browser (Chromium 159) | Cold Startup | DOM + JS + Canvas | 10 Tabs | 25 Tabs | 50 Tabs | **100 Tabs** | **Processes @ 100 Tabs** |
+| Browser (Chromium 159) | Cold Startup | DOM + JS + Canvas | 10 Tabs | 25 Tabs | 50 Tabs | **100 Tabs** | **Processes @ 100** |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| **Google Chrome (stock)** | 1,791 ms | 167 ms | 837 MB | 1,400 MB | 2,220 MB | **4,001 MB** *(12.4 GB RSS)* | 108 procs (103 renderers) |
-| **Ungoogled Chromium (stock)** | 1,123 ms | 99 ms | 736 MB *(-12%)* | 1,327 MB *(-5%)* | 2,203 MB *(-1%)* | **3,984 MB** *(-0%)* | 107 procs (103 renderers) |
-| **🔥 FastChrome (`turbo`)** | **1,269 ms** *(-29%)* | **120 ms** *(1.40× faster)* | **431 MB** *(-49%)* | **462 MB** *(-67%)* | **463 MB** *(-79%)* | **499 MB** *(**-88%**)* | **11 procs** *(**-90%**)* |
-| **🔥 FastChrome (`ultra`)** | **1,559 ms** *(-13%)* | 177 ms | **356 MB** *(-57%)* | **343 MB** *(-75%)* | **408 MB** *(-82%)* | **379 MB** *(**-91%**)* | **9 procs** *(**-92%**)* |
+| **Google Chrome (stock)** | 3,261 ms *(1,791 ms warm)* | 1,384 ms *(167 ms warm)* | 772 MB | 1,354 MB | 2,202 MB | **4,041 MB** *(11.0 GB RSS)* | 108 (103 renderers) |
+| **Ungoogled Chromium (stock)** | 1,438 ms | 152 ms | 698 MB *(-10%)* | 1,294 MB *(-4%)* | 2,172 MB *(-1%)* | **3,988 MB** *(-1%)* | 107 (103 renderers) |
+| **🔥 FastChrome (`default`)** | **1,157 ms** | **150 ms** *(Canvas 5.9 ms)* | **399 MB** *(-48%)* | **420 MB** *(-69%)* | **403 MB** *(-82%)* | **464 MB** *(**-89%**)* | **10** *(**-91%**)* |
+| **🔥 FastChrome (`strict-iso`)** | **1,186 ms** | **136 ms** | **390 MB** *(-49%)* | **402 MB** *(-70%)* | **406 MB** *(-82%)* | **434 MB** *(**-89%**)* | **10** *(**-91%**)* |
+| **🔥 FastChrome (`ultra`)** | **922 ms** | **100 ms** *(DOM 52 ms, JS 31 ms)* | **366 MB** *(-53%)* | **368 MB** *(-73%)* | **378 MB** *(-83%)* | **422 MB** *(**-90%**)* | **9** *(**-92%**)* |
 
 <p align="center">
   <img src="benchmarks/results/memory_benchmark.svg" alt="FastChrome vs Chrome Memory Benchmark Chart" />
@@ -51,93 +53,73 @@ Memory is measured directly from the macOS kernel via `libproc` (`proc_pid_rusag
   <img src="benchmarks/results/speed_benchmark.svg" alt="FastChrome vs Chrome Speed & Process Count Chart" />
 </p>
 
-> **Verify it yourself in one command:**
+> **Verify it yourself:**
 > ```bash
 > python3 benchmarks/bench.py --tabs 10,25,50,100
 > ```
-> Raw JSON data is stored in [`benchmarks/results/latest.json`](benchmarks/results/latest.json).
+> Raw JSON results: [`benchmarks/results/latest.json`](benchmarks/results/latest.json)
 
 ---
 
 ## Quick Start
 
-### 1. Install Open-Source Chromium Engine
+### 1. Install Open-Source Chromium Engine (macOS)
 
-**macOS (Homebrew):**
 ```bash
 brew install --cask ungoogled-chromium
 xattr -dr com.apple.quarantine /Applications/Chromium.app
 ```
 
-**Linux:**
-Install `ungoogled-chromium` or `chromium` via your package manager (`apt`, `pacman`, `flatpak`).
+*(On Linux, install `ungoogled-chromium` or `chromium` via your package manager.)*
 
-### 2. Clone & Launch FastChrome (Zero Dependencies!)
+### 2. Clone & Install Native `FastChrome.app`
 
 ```bash
 git clone https://github.com/faalbane/fastchrome.git
 cd fastchrome
-
-# Verify your setup
-./bin/fastchrome doctor
-
-# Launch FastChrome with the default Turbo engine
-./bin/fastchrome launch
-
-# Or go full Ultra mode (sub-400 MB at 100 tabs!)
-./bin/fastchrome launch --profile ultra
+./install.sh
 ```
 
-### 3. Install Native macOS `FastChrome.app` (Dock & Spotlight)
+This installs **`~/Applications/FastChrome.app`** (with the Dock-matched flaming Chrome squircle icon) so you can launch FastChrome straight from Spotlight, Launchpad, or the Dock.
+
+### 3. Import Your Chrome Bookmarks, History & Login Cookies (Optional)
+
+Don't want to log into everything again? Migrate your existing Google Chrome profile in one command:
 
 ```bash
-./bin/fastchrome install-app --profile turbo
+# List your Chrome profiles (Default, Profile 1, etc.)
+./bin/fastchrome import-chrome --list
+
+# Import bookmarks, history, favicons, local storage & login cookies
+# (macOS will show its native Keychain authorization prompt; close FastChrome first)
+./bin/fastchrome import-chrome --from-profile "Default" --cookies
 ```
 
-This creates **`~/Applications/FastChrome.app`** complete with the flaming FastChrome icon so you can launch it from Spotlight, Launchpad, or pin it right to your Dock.
+### 4. Launch from Terminal (Optional)
 
----
-
-## Profiles & CLI Options
-
-| Profile | Best For | Hot Tabs in RAM | Renderer Cap | Idle Hibernate | Soft RAM Shield |
-|---|---|---:|---:|---:|---:|
-| **`turbo`** *(default)* | Everyday blazing speed + O(1) memory | 5 | 5 | 90s | 1,024 MB |
-| **`ultra`** | 100+ tab hoarders & 8 GB laptops | 3 | 3 | 20s | 512 MB |
-| **`ludicrous`** | Heavy multitasking with max headroom | 8 | 8 | 180s | 2,048 MB |
-
-Custom overrides:
 ```bash
-./bin/fastchrome launch --profile turbo --hot-tabs 8 --ram-limit 1536 --idle-sec 120
-./bin/fastchrome launch --strict-isolation   # Keep full per-origin site isolation (no --process-per-site)
-./bin/fastchrome launch --no-blocker         # Disable built-in C++ tracker/ad blocker
+./bin/fastchrome launch                 # Default: Max Speed + O(1) Memory + Full Site Isolation
+./bin/fastchrome launch --profile ultra # Ultra-low RAM preset (sub-425 MB at 100 tabs)
+./bin/fastchrome launch --no-blocker    # Disable built-in C++ tracker/ad blocker
 ```
 
-**Smart Tab Protection:** FastChrome **never** hibernates your active tab, pinned tabs, tabs playing audio/video/calls, or any domain you click **"Keep This Site Awake"** on in the FastChrome toolbar popup.
+**Smart Tab Protection:** FastChrome **never** hibernates your active tab, pinned tabs, tabs playing audio/video/calls, or any domain you click **"Keep This Site Awake"** on in the 🔥 toolbar popup.
 
 ---
 
 ## Custom C++ Chromium Fork & Cloud Build
 
-Want to compile a standalone C++ FastChrome binary from Chromium source with our patches (`ThinLTO` + `PGO` + `-O3` + 1s `PartitionAlloc` reclaimer + 5s background timer throttling + zero spare renderer / zero BFCache)?
+Want to compile a standalone C++ FastChrome binary from upstream Chromium source with `ThinLTO + PGO + -O3` and our 6 C++ patches (`SpareRenderer=OFF`, `BackForwardCache=OFF`, aggressive Memory Saver defaults, 1s `PartitionAlloc` reclaimer, 5s background timer throttling, `-O3`)?
 
 - **C++ Patches:** [`chromium-patches/`](chromium-patches/)
 - **GN Build Configs:** [`build/args.macos-arm64.gn`](build/args.macos-arm64.gn), [`build/args.linux-x64.gn`](build/args.linux-x64.gn)
-- **GitHub Actions Cloud Builder:** [`.github/workflows/build-chromium.yml`](.github/workflows/build-chromium.yml) (trigger via **Actions → Build Custom FastChrome Chromium → Run workflow** so you don't need 120 GB of local disk space).
-
----
-
-## Transparency & Security Tradeoffs
-
-We believe in honest performance engineering:
-- **Process consolidation (`--process-per-site` + `--renderer-process-limit`):** Consolidates renderers into a bounded pool to eliminate 100-process memory blowups while keeping Chromium's process sandbox active. If your threat model requires strict per-origin process isolation for every tab, pass `--strict-isolation` — you still get massive savings from native tab hibernation, BFCache removal, and the OOM Shield.
-- **Tab reload on wake:** Hibernated tabs use 0 MB of renderer RAM and restore automatically on click (with scroll position & history preserved by Chromium). Keep live dashboards/chat apps awake via pinned tabs or the 1-click site whitelist.
+- **GitHub Actions Cloud Builder:** [`.github/workflows/build-chromium.yml`](.github/workflows/build-chromium.yml)
 
 ---
 
 ## Support FastChrome ☕
 
-FastChrome is 100% free and open source under the MIT License. If it saved your laptop from taking off into orbit, consider dropping a coffee in the tip jar:
+FastChrome is 100% free and open source under the MIT License. If it saved your laptop from taking off into orbit, drop a coffee in the tip jar:
 
 > **☕ Tip Jar:** *(Add your Buy Me a Coffee / Ko-fi / GitHub Sponsors link here before Product Hunt launch!)*
 

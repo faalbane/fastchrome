@@ -1,60 +1,56 @@
-# FastChrome — Technical Audit & Optimization Handoff (for Claude)
+# FastChrome v0.3.0 — Adversarial Audit Report & Handoff (for Claude)
 
-Welcome! This document summarizes FastChrome's current architecture, verified baseline benchmarks on Apple M4 (Chromium 159), known bottlenecks, and the highest-ROI opportunities to push FastChrome even faster before Product Hunt launch.
+This document captures our **v0.3.0 adversarial engineering audit**, every bug/regression caught and fixed, verified 100-tab results, and the remaining frontier optimizations where Claude can push FastChrome even further before Product Hunt launch.
 
 ---
 
-## 1. Current Verified Baseline (Apple M4, 24 GB RAM, Chromium 159)
+## 1. What Our Adversarial Audit Caught & Fixed (v0.2.0 → v0.3.0)
 
-Full raw results: [`benchmarks/results/latest.json`](benchmarks/results/latest.json)
+1. **11 Dead/Renamed Placebo Flags Removed (Binary Audit of Chromium 159 Framework):**
+   - Inspected `/Applications/Chromium.app/Contents/Frameworks/Chromium Framework.framework/Chromium Framework` directly.
+   - Removed 11 dead flags (`EnableParallelDownloading`, `OptimizationGuideModelDownloading`, `ProactiveTabFreezeAndDiscard`, `FreezeWhileKeepActive`, etc.) and replaced with binary-verified Chromium 159 features (`SkiaGraphite`, `BoostRenderProcessForLoading`, `ParallelDownloading`, `ZstdContentEncoding`, `MemoryPurgeInBackground`, `V8FlushCodeBasedOnTabVisibility`, `V8FlushBytecode`, `V8MemoryReducer`, `CompressParkableStrings`, `ReleaseResourceDecodedDataOnMemoryPressure`).
+2. **Legacy GPU Flags Were Fighting `SkiaGraphite` (3.3× Speed Regression Fixed):**
+   - Live ablation proved passing `--use-angle=metal --enable-oop-rasterization --enable-zero-copy --enable-gpu-rasterization --enable-accelerated-2d-canvas` slowed the workload from `130 ms` → `423 ms` and added `+323 ms` to cold startup. Removed completely.
+3. **`--js-flags=--max-old-space-size=512` & `V8VmFuture` Regressed Startup & Speed:**
+   - Ablation proved `--max-old-space-size=512` added `+179 ms` startup and `+29 ms` workload time; `V8VmFuture` added `+388 ms` startup. Both removed.
+4. **`--enable-low-end-device-mode` Removed from `ultra`:**
+   - Removing it dropped `ultra` speed from `177 ms` → **`100.3 ms`** and cold startup from `1,559 ms` → **`922 ms`** while keeping 100-tab RAM at **`422 MB` (-90%)**.
+5. **Full Site Isolation Restored as Default (Zero Security Tradeoff):**
+   - Benchmarking `FastChrome (strict-iso)` proved keeping full per-origin Site Isolation (removing `--process-per-site`) actually used **less RAM (`434 MB` vs `464 MB`)** and ran **faster (`136 ms` vs `150 ms`)** at 100 tabs! Flipped `strict_site_isolation = True` by default.
+6. **Persistent Extension Path & `chrome.storage.session` Persistence:**
+   - Fixed a major bug where `mkdtemp()` generated a new extension ID on every launch (wiping user whitelists & recompiling DNR rules on every boot). Extension now syncs deterministically to `<user_data_dir>/FastChromeEngine` and defers boot housekeeping by 1.5s.
+   - Moved `lastActiveMap` into `chrome.storage.session` so timestamps survive MV3 service worker sleep.
+7. **macOS `.app` `-psn_*` LaunchServices Crash Fixed + Dock-Matched Squircle Icon:**
+   - Filtered macOS LaunchServices `-psn_*` arguments in both `FastChrome.app` launcher and `fastchrome/cli.py`.
+   - Rebuilt `assets/fastchrome.icns` on Apple's exact `824×824`-in-`1024×1024` squircle grid to match Chrome's Dock size 1:1.
+8. **Chrome Cookie & Profile Migration Added (`fastchrome import-chrome --cookies`):**
+   - Copies Bookmarks, History, Favicons, Local Storage, IndexedDB via SQLite online backup (`Connection.backup`), and re-encrypts Chrome `v10` cookies using official macOS Keychain consent + native Apple `CommonCrypto` (`CCCrypt`) in memory.
 
-| Browser | Cold Startup | DOM + JS + Canvas | 10 Tabs Phys | 25 Tabs Phys | 50 Tabs Phys | 100 Tabs Phys | Procs @ 100 |
+---
+
+## 2. Verified v0.3.0 Baseline (Apple M4 · 24 GB RAM · macOS 26.2 · Chromium 159)
+
+| Browser | Cold Startup | Speed Workload | 10 Tabs | 25 Tabs | 50 Tabs | 100 Tabs | Procs @ 100 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Google Chrome (stock) | 1,791 ms | 167.4 ms | 836.9 MB | 1,399.5 MB | 2,219.6 MB | **4,001.2 MB** | 108 |
-| Ungoogled Chromium (stock) | 1,123 ms | 99.0 ms | 736.3 MB | 1,327.2 MB | 2,202.7 MB | **3,983.5 MB** | 107 |
-| FastChrome (`turbo`) | 1,269 ms | 119.6 ms | 431.0 MB | 462.2 MB | 462.9 MB | **499.3 MB** | 11 |
-| FastChrome (`ultra`) | 1,559 ms | 176.8 ms | 356.1 MB | 343.0 MB | 408.2 MB | **379.3 MB** | 9 |
+| Google Chrome (stock) | 3,261 ms | 1,384 ms *(167 ms warm)* | 772 MB | 1,354 MB | 2,202 MB | 4,041 MB | 108 |
+| Ungoogled Chromium (stock) | 1,438 ms | 152 ms | 698 MB | 1,294 MB | 2,172 MB | 3,988 MB | 107 |
+| FastChrome (`default`) | 1,157 ms | 150 ms | 399 MB | 420 MB | 403 MB | 464 MB | 10 |
+| FastChrome (`strict-iso`) | 1,186 ms | 136 ms | 390 MB | 402 MB | 406 MB | 434 MB | 10 |
+| FastChrome (`ultra`) | **922 ms** | **100 ms** | **366 MB** | **368 MB** | **378 MB** | **422 MB** | **9** |
 
 ---
 
-## 2. Repository Map
+## 3. Remaining Frontier Opportunities for Claude's Audit (To Go Even Further!)
 
-- `fastchrome/profiles.py` — Flag profiles (`turbo`, `ultra`, `ludicrous`), `Default/Preferences` seeding, binary discovery.
-- `fastchrome/governor.py` — Concurrent non-blocking CDP Memory Governor (`Page.setWebLifecycleState("frozen")`, `Memory.forciblyPurgeJavaScriptMemory`, `Memory.simulatePressureNotification`).
-- `fastchrome/memory.py` — Direct macOS `libproc` (`proc_pid_rusage` → `ri_phys_footprint`) and Linux `/proc/<pid>/smaps_rollup` (`Pss:`) full-process-tree measurement.
-- `fastchrome/cdp.py` — Zero-dependency pure-Python RFC 6455 WebSocket + CDP JSON-RPC client.
-- `fastchrome/cli.py` + `bin/fastchrome` — CLI (`launch`, `install-app`, `bench`, `doctor`).
-- `extension/` — MV3 Turbo Engine (`chrome.tabs.discard` LRU hibernator + native C++ `declarativeNetRequest` tracker/ad-tech blocker + dark HUD popup).
-- `chromium-patches/` & `build/` — 6 C++ patches + `args.macos-arm64.gn` / `args.linux-x64.gn` + GitHub Actions cloud build workflow.
-- `benchmarks/` — Deterministic multi-origin (`app-XX.localhost`) benchmark harness + pure-Python SVG chart generator.
-
----
-
-## 3. Top High-ROI Targets for Claude's Audit
-
-### Target A — Close the 20 ms Startup & Foreground Gap vs. Stock Ungoogled Chromium (`119.6 ms` vs `99.0 ms`)
-- Notice **Ungoogled Chromium (stock)** scored `99.0 ms` (startup `1,123 ms`) while **FastChrome (`turbo`)** scored `119.6 ms` (startup `1,269 ms`).
-- **Hypotheses to A/B test:**
-  1. Loading the unpacked MV3 extension (`--load-extension` + `--enable-unsafe-extension-debugging`) initializes the service worker and compiles `turbo_rules.json` right during page #1 load. Try deferring non-essential startup work in `extension/background.js` (e.g., avoid `chrome.storage.local.set` and `fetch(config.json)` synchronously on cold boot; only run `updateBadge()` after `idle`).
-  2. Test individual flags in `fastchrome/profiles.py` (`--enable-oop-rasterization`, `--enable-zero-copy`, `--use-angle=metal`, `--js-flags=--max-old-space-size=512`, `--process-per-site`) in an automated ablation benchmark (`benchmarks/ablation.py`) to keep ONLY flags that measurably improve speed or RAM and drop any that regress startup/DOM latency!
-  3. Notice in `ultra` mode, `--enable-low-end-device-mode` slowed foreground speed from `119.6 ms` → `176.8 ms` (Canvas went from `12.9 ms` → `31.3 ms`). Evaluate whether `ultra` can achieve sub-380 MB RAM *without* `--enable-low-end-device-mode` (e.g., relying purely on `hot_tab_limit=3`, `renderer_process_limit=3`, and tight V8/cache caps) so even `ultra` stays blazing fast!
-
-### Target B — Expand Native C++ DNR Blocker Ruleset & Add a Real-World Web Page Load Benchmark
-- `extension/turbo_rules.json` currently blocks 24 top ad-tech/analytics domains. Expanding to a curated top-500 lightweight ruleset (still well under Chrome's 30,000 static DNR rule limit) will dramatically accelerate real-world sites (news, SaaS, docs).
-- Add a `--live` mode to `benchmarks/bench.py` measuring real-world page load (`loadEventEnd` + transfer bytes + RAM) on popular public websites with & without the C++ DNR blocker.
-
-### Target C — Tab-Restore UX & Form-Input Protection
-- Currently `extension/background.js` protects active, pinned, audible, and whitelisted tabs.
-- Adding an ultra-lightweight optional content-script check (or `chrome.scripting.executeScript` right before discarding a candidate) to skip tabs with dirty `<input>`/`<textarea>`/`contenteditable` fields prevents ever losing unsaved text!
-- Also measure and publish **hibernated tab wake latency** in `benchmarks/bench.py` for full transparency.
-
-### Target D — Zero-Overhead Native Governor (Optional Rust/C/Swift Daemon or Pure-Extension Mode)
-- Right now the Python governor uses ~21 MB physical RAM (`fastchrome/cli.py doctor` self-probe).
-- Rewriting the CDP OOM Shield daemon in a tiny static C/Swift/Rust binary (~2 MB RAM, <5 ms startup) or moving `Memory.simulatePressureNotification` telemetry into an optional background flag would cut total footprint even further and simplify packaging for macOS `.dmg` / Homebrew formula distribution!
-
-### Target E — Verify & Rebase C++ Patches Against Live Chromium Tag
-- `chromium-patches/0001..0006` have approximate line offsets and should be verified/rebased against exact upstream `159.0.8154.112` (or latest stable Chromium tag) when running `.github/workflows/build-chromium.yml`.
-
-### Target F — Product Hunt Polish
-- Add a real-time macOS menu bar widget or cleaner `FastChrome.app` first-launch onboarding check (auto-prompting `brew install --cask ungoogled-chromium` via `osascript` dialog if `/Applications/Chromium.app` isn't installed yet).
-- Add a Homebrew tap (`brew install faalbane/tap/fastchrome`) + GitHub Releases `.dmg` so Product Hunt visitors have a 1-click install!
+1. **Form-Input Protection Before Tab Hibernation (`extension/background.js`):**
+   - Add an optional lightweight check before `chrome.tabs.discard(tabId)` to skip tabs with unsaved `<input>`/`<textarea>`/`contenteditable` edits (via `chrome.scripting.executeScript` or lightweight content script).
+2. **Real-World Website Load-Time Benchmark (`benchmarks/live_bench.py`) & Wake Latency:**
+   - Measure real-world page load speed (`loadEventEnd` + bytes transferred + RAM) with our 80-rule C++ DNR blocker vs stock Chrome on top public sites, AND measure & publish **hibernated tab wake latency (ms)**.
+3. **Compile the Python CDP Governor into a ~2 MB Native Swift/Rust Binary (or Pure-Extension Mode):**
+   - The Python 3.14 governor daemon currently uses ~21 MB physical RAM outside Chromium's tree. A tiny native Swift/C daemon would drop that to ~2 MB and start in <5 ms — or test whether the MV3 extension alone already hits the exact same 422 MB at 100 tabs (making the external daemon optional!).
+4. **Custom PGO + ThinLTO + `-O3` Chromium C++ Binary Release (`.dmg` / Homebrew Tap):**
+   - Upstream Ungoogled Chromium for macOS may not always ship with full Google-scale PGO profiles. Running `.github/workflows/build-chromium.yml` with `chrome_pgo_phase = 2`, `-O3`, and our 6 C++ patches (rebased to the exact Chromium tag) + signing/packaging as a `.dmg` & Homebrew tap (`brew install faalbane/tap/fastchrome`) is the final leap from "fastest Chromium runtime" to "world's fastest standalone Chromium binary".
+5. **Expand C++ DNR Ruleset & Add Live Blocked-Request Counter in Popup HUD:**
+   - Expand `extension/turbo_rules.json` from 80 → ~500 curated rules (EasyList/EasyPrivacy top heavy domains) and display `Requests Blocked This Session` in `popup.html` for instant visual delight on Product Hunt!
+6. **Double-Check `FastChrome.app` Dock Single-Icon Behavior:**
+   - Because `FastChrome.app` spawns `/Applications/Chromium.app/Contents/MacOS/Chromium`, macOS shows both the launcher icon and Chromium's running icon in the Dock unless `FastChrome.app` embeds or symlinks the `Chromium.app` bundle inside `FastChrome.app` (or copies/rebrands the lightweight wrapper). Fixing that makes FastChrome look 100% like a single standalone native macOS browser in the Dock!

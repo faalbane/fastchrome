@@ -9,8 +9,9 @@ from typing import Any
 PALETTE = {
     "Google Chrome (stock)": "#ef4444",
     "Ungoogled Chromium (stock)": "#f59e0b",
-    "FastChrome (turbo)": "#10b981",
+    "FastChrome (default)": "#10b981",
     "FastChrome (ultra)": "#06b6d4",
+    "FastChrome (strict-iso)": "#8b5cf6",
 }
 
 

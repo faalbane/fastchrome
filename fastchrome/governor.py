@@ -36,15 +36,33 @@ class GovernorStats:
     extension_loaded: bool = False
 
 
-def stage_extension_for_profile(source_ext_dir: Path, profile: FastChromeProfile) -> Path:
-    """Create a staged copy of the MV3 extension with profile-tuned config.json."""
-    stage_dir = Path(tempfile.mkdtemp(prefix=f"fastchrome-ext-{profile.name}-"))
+def stage_extension_for_profile(
+    source_ext_dir: Path,
+    profile: FastChromeProfile,
+    dest_dir: Path | None = None,
+) -> Path:
+    """Sync MV3 extension into a deterministic persistent path (or temp dir).
+
+    Using a stable path inside `<user_data_dir>/FastChromeEngine` keeps Chromium's
+    extension ID constant across restarts (preserving user whitelists & toolbar pin
+    state) and avoids recompiling DNR FlatBuffer rules on every cold launch.
+    """
+    if dest_dir is None:
+        stage_dir = Path(tempfile.mkdtemp(prefix=f"fastchrome-ext-{profile.name}-"))
+    else:
+        stage_dir = dest_dir
+        stage_dir.mkdir(parents=True, exist_ok=True)
+
     for item in source_ext_dir.iterdir():
         dest = stage_dir / item.name
         if item.is_dir():
+            if dest.exists():
+                shutil.rmtree(dest)
             shutil.copytree(item, dest)
         elif item.is_file():
-            shutil.copy2(item, dest)
+            if (not dest.exists()) or item.stat().st_mtime > dest.stat().st_mtime or item.stat().st_size != dest.stat().st_size:
+                shutil.copy2(item, dest)
+
     cfg = {
         "enabled": True,
         "hotTabLimit": profile.hot_tab_limit,
@@ -54,7 +72,10 @@ def stage_extension_for_profile(source_ext_dir: Path, profile: FastChromeProfile
         "skipAudible": True,
         "whitelist": [],
     }
-    (stage_dir / "config.json").write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+    cfg_path = stage_dir / "config.json"
+    new_cfg = json.dumps(cfg, indent=2)
+    if not cfg_path.exists() or cfg_path.read_text(encoding="utf-8") != new_cfg:
+        cfg_path.write_text(new_cfg, encoding="utf-8")
     return stage_dir
 
 

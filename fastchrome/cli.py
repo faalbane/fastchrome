@@ -15,6 +15,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from .governor import MemoryGovernor, stage_extension_for_profile
+from .importer import import_from_chrome, list_chrome_profiles
 from .memory import measure_process_tree
 from .profiles import (
     PROFILES,
@@ -44,7 +45,7 @@ def cmd_launch(args: argparse.Namespace) -> int:
         idle_discard_seconds=args.idle_sec or base_profile.idle_discard_seconds,
         ram_budget_mb=args.ram_limit or base_profile.ram_budget_mb,
         enable_turbo_blocker=not args.no_blocker,
-        strict_site_isolation=bool(args.strict_isolation),
+        strict_site_isolation=not bool(args.consolidate_sites),
     )
 
     chromium_bin = find_chromium_binary(args.binary)
@@ -57,7 +58,8 @@ def cmd_launch(args: argparse.Namespace) -> int:
 
     staged_ext: Path | None = None
     if not args.no_extension and EXTENSION_DIR.is_dir():
-        staged_ext = stage_extension_for_profile(EXTENSION_DIR, profile)
+        persistent_ext = Path(user_data_dir) / "FastChromeEngine"
+        staged_ext = stage_extension_for_profile(EXTENSION_DIR, profile, dest_dir=persistent_ext)
 
     cdp_port = args.cdp_port or _pick_free_port()
     flags = build_chromium_flags(
@@ -121,8 +123,6 @@ def cmd_launch(args: argparse.Namespace) -> int:
     finally:
         if governor:
             governor.stop()
-        if staged_ext and staged_ext.exists():
-            shutil.rmtree(staged_ext, ignore_errors=True)
         if not args.quiet:
             print("\nFastChrome exited cleanly.")
     return rc
@@ -181,7 +181,14 @@ def cmd_install_app(args: argparse.Namespace) -> int:
     python_exec = sys.executable
     cli_bin = REPO_ROOT / "bin" / "fastchrome"
     launcher_script = f"""#!/bin/bash
-exec "{python_exec}" "{cli_bin}" launch --profile "{args.profile}" --quiet "$@"
+ARGS=()
+for arg in "$@"; do
+  case "$arg" in
+    -psn_*) ;;
+    *) ARGS+=("$arg") ;;
+  esac
+done
+exec "{python_exec}" "{cli_bin}" launch --profile "{args.profile}" --quiet "${{ARGS[@]}}"
 """
     launcher_path.write_text(launcher_script, encoding="utf-8")
     launcher_path.chmod(launcher_path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
@@ -189,6 +196,40 @@ exec "{python_exec}" "{cli_bin}" launch --profile "{args.profile}" --quiet "$@"
     print(f"⚡ Installed native macOS app: {app_path}")
     print(f"   Default profile: {args.profile}")
     print("   You can now launch FastChrome from Spotlight, Launchpad, or the Dock!")
+    return 0
+
+
+def cmd_import_chrome(args: argparse.Namespace) -> int:
+    if args.list:
+        profiles = list_chrome_profiles()
+        if not profiles:
+            print("No Google Chrome profiles found on this machine.")
+            return 1
+        print("Available Google Chrome profiles:")
+        for p in profiles:
+            email = f" ({p['user']})" if p["user"] else ""
+            print(f"  - {p['dir']:<12s} {p['name']}{email}")
+        return 0
+
+    dest_dir = Path(
+        os.path.abspath(os.path.expanduser(args.profile_dir or f"~/.fastchrome/profiles/{args.profile}"))
+    )
+    print(f"Importing Chrome profile '{args.from_profile}' -> {dest_dir}")
+    if args.cookies:
+        print("  Note: macOS will ask your permission to read Chrome & Chromium Safe Storage in Keychain.")
+        print("  Close FastChrome first so the new Cookies DB is loaded cleanly on next launch.")
+    report = import_from_chrome(
+        dest_user_data_dir=dest_dir,
+        chrome_profile_folder=args.from_profile,
+        include_cookies=bool(args.cookies),
+    )
+    print("  Imported:", ", ".join(report.copied_items) if report.copied_items else "nothing found")
+    if args.cookies:
+        print(
+            f"  Cookies migrated: {report.cookies_reencrypted} re-encrypted, "
+            f"{report.cookies_skipped} skipped"
+        )
+    print("Done! Launch FastChrome to use your imported profile.")
     return 0
 
 
@@ -231,7 +272,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_launch = sub.add_parser("launch", help="Launch FastChrome browser with active O(1) memory governor")
-    p_launch.add_argument("--profile", choices=list(PROFILES), default="turbo")
+    p_launch.add_argument("--profile", choices=list(PROFILES), default="max")
     p_launch.add_argument("--binary", help="Path to Chromium binary")
     p_launch.add_argument("--profile-dir", help="Persistent user-data-dir path")
     p_launch.add_argument("--renderer-limit", type=int, help="Override max renderer processes")
@@ -239,7 +280,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_launch.add_argument("--idle-sec", type=int, help="Override idle tab hibernation timeout (s)")
     p_launch.add_argument("--ram-limit", type=int, help="Override soft RAM ceiling in MB")
     p_launch.add_argument("--no-blocker", action="store_true", help="Disable built-in C++ tracker/ad blocker")
-    p_launch.add_argument("--strict-isolation", action="store_true", help="Disable --process-per-site consolidation")
+    p_launch.add_argument("--consolidate-sites", action="store_true", help="Enable --process-per-site (optional; full Site Isolation is ON by default)")
     p_launch.add_argument("--cdp-port", type=int, help="Fixed localhost CDP port")
     p_launch.add_argument("--poll-sec", type=float, default=3.0, help="Governor poll interval (s)")
     p_launch.add_argument("--no-governor", action="store_true", help="Launch flags only, without CDP daemon")
@@ -250,7 +291,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_app = sub.add_parser("install-app", help="Install native macOS FastChrome.app into ~/Applications")
     p_app.add_argument("--app-dir", default="~/Applications", help="Destination Applications directory")
-    p_app.add_argument("--profile", choices=list(PROFILES), default="turbo")
+    p_app.add_argument("--profile", choices=list(PROFILES), default="max")
     p_app.set_defaults(func=cmd_install_app)
 
     p_bench = sub.add_parser("bench", help="Run head-to-head Chrome vs. FastChrome benchmarks")
@@ -259,6 +300,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_bench.add_argument("--windowed", action="store_true", help="Run with visible windows")
     p_bench.set_defaults(func=cmd_bench)
 
+    p_imp = sub.add_parser("import-chrome", help="Import bookmarks, history, site storage & optional cookies from Chrome")
+    p_imp.add_argument("--list", action="store_true", help="List available Google Chrome profiles")
+    p_imp.add_argument("--from-profile", default="Default", help="Chrome profile folder name (e.g. 'Default', 'Profile 1')")
+    p_imp.add_argument("--profile", choices=list(PROFILES), default="max", help="Destination FastChrome profile")
+    p_imp.add_argument("--profile-dir", help="Custom destination FastChrome user-data-dir")
+    p_imp.add_argument("--cookies", action="store_true", help="Also migrate encrypted login cookies (uses OS Keychain consent)")
+    p_imp.set_defaults(func=cmd_import_chrome)
+
     p_doc = sub.add_parser("doctor", help="Verify Chromium, Chrome, and kernel memory instrumentation")
     p_doc.set_defaults(func=cmd_doctor)
 
@@ -266,8 +315,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    raw = sys.argv[1:] if argv is None else argv
+    # Strip macOS LaunchServices -psn_* process serial number flags
+    cleaned = [a for a in raw if not a.startswith("-psn_")]
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(cleaned)
     return int(args.func(args))
 
 
