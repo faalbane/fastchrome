@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from .cdp import CDPClient, CDPError, list_targets, wait_for_cdp
-from .memory import TreeMemorySnapshot, measure_process_tree, measure_process_tree_fast_darwin
+from .memory import TreeMemorySnapshot, measure_process_tree
 from .profiles import FastChromeProfile
 
 
@@ -181,10 +181,8 @@ class MemoryGovernor:
         return tid, purged, froze, pressured
 
     def run_single_sweep(self, force_aggressive: bool = False) -> TreeMemorySnapshot:
-        """Perform one fast zero-fork memory measurement + reclamation sweep."""
-        snap = measure_process_tree_fast_darwin(self.root_pid)
-        if snap is None or snap.process_count == 0:
-            snap = measure_process_tree(self.root_pid, user_data_dir=self.user_data_dir)
+        """Perform one accurate full-tree memory measurement + reclamation sweep."""
+        snap = measure_process_tree(self.root_pid, user_data_dir=self.user_data_dir)
         self.stats.last_snapshot = snap
         self.stats.sweeps += 1
 

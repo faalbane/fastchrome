@@ -18,7 +18,7 @@ from typing import Any
 from .bridge import LocalControlBridge
 from .governor import MemoryGovernor, stage_extension_for_profile
 from .importer import apply_staged_import, import_from_chrome, scan_all_browser_profiles
-from .memory import measure_process_tree, measure_process_tree_fast_darwin
+from .memory import measure_process_tree
 from .profiles import (
     PROFILES,
     build_chromium_flags,
@@ -74,9 +74,7 @@ def cmd_launch(args: argparse.Namespace) -> int:
         p = active_proc[0]
         if p is None or p.poll() is not None:
             return {"phys_mb": 0.0, "process_count": 0}
-        snap = measure_process_tree_fast_darwin(p.pid)
-        if snap is None or snap.process_count == 0:
-            snap = measure_process_tree(p.pid, user_data_dir=user_data_dir)
+        snap = measure_process_tree(p.pid, user_data_dir=user_data_dir)
         return {
             "phys_mb": round(snap.phys_mb, 1),
             "rss_mb": round(snap.rss_mb, 1),

@@ -300,3 +300,21 @@ def seed_profile_preferences(user_data_dir: str, profile: FastChromeProfile) -> 
     new_ls_text = json.dumps(local_state, indent=2)
     if not local_state_path.exists() or local_state_path.read_text(encoding="utf-8") != new_ls_text:
         local_state_path.write_text(new_ls_text, encoding="utf-8")
+
+    # On macOS, configure Chromium's official user policy for dev.fastchrome.browser
+    # so Google Search works out of the box (overriding Ungoogled Chromium's "No Search")
+    # without touching Google Chrome or requiring sudo.
+    if platform.system() == "Darwin":
+        import subprocess as _sp
+
+        plist_path = Path.home() / "Library" / "Preferences" / "dev.fastchrome.browser.plist"
+        if not plist_path.exists() or b"DefaultSearchProviderSearchURL" not in plist_path.read_bytes():
+            for args in (
+                ["defaults", "write", "dev.fastchrome.browser", "DefaultSearchProviderEnabled", "-bool", "true"],
+                ["defaults", "write", "dev.fastchrome.browser", "DefaultSearchProviderName", "-string", "Google"],
+                ["defaults", "write", "dev.fastchrome.browser", "DefaultSearchProviderKeyword", "-string", "google.com"],
+                ["defaults", "write", "dev.fastchrome.browser", "DefaultSearchProviderSearchURL", "-string", "https://www.google.com/search?q={searchTerms}"],
+                ["defaults", "write", "dev.fastchrome.browser", "DefaultSearchProviderSuggestURL", "-string", "https://www.google.com/complete/search?client=chrome&q={searchTerms}"],
+                ["defaults", "write", "dev.fastchrome.browser", "DefaultSearchProviderIconURL", "-string", "https://www.google.com/favicon.ico"],
+            ):
+                _sp.run(args, capture_output=True, check=False)
