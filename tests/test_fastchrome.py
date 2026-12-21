@@ -68,7 +68,8 @@ class TestFastChromeCore(unittest.TestCase):
         rules = json.loads((REPO_ROOT / "extension" / "turbo_rules.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["manifest_version"], 3)
         self.assertIn("declarativeNetRequest", manifest["permissions"])
-        self.assertGreaterEqual(len(rules), 80)
+        self.assertIn("scripting", manifest["permissions"])
+        self.assertGreaterEqual(len(rules), 200)
         ids = [r["id"] for r in rules]
         self.assertEqual(len(ids), len(set(ids)), "DNR rule IDs must be unique")
 

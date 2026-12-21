@@ -1,16 +1,19 @@
-// FastChrome Turbo Engine v0.3.2 (MV3 Service Worker)
-// - Zero-jitter in-memory tab timestamp cache with debounced session persistence
-// - Zero-delay New Tab (Cmd+T) path (never runs heavy work during new tab open)
-// - O(1) infinite-tab native hibernation via chrome.tabs.discard()
-// - 80-rule native C++ declarativeNetRequest tracker/ad-tech blocker
+// FastChrome Auto-Turbo Engine v0.4.0 (MV3 Service Worker)
+// - Direct kernel RAM-pressure coupling via localhost /api/stats (<1ms check)
+// - Zero-overhead lazy unsaved-form protection (one-shot check only right before discard)
+// - Adaptive O(1) infinite-tab hibernation via chrome.tabs.discard()
+// - Zero-jitter in-memory tab timestamp cache & Cmd+T fast path
+// - 200-rule native C++ declarativeNetRequest tracker/ad-tech blocker
 
 const DEFAULT_CONFIG = {
   enabled: true,
   hotTabLimit: 4,
   idleDiscardSeconds: 30,
+  ramBudgetMb: 768,
   turboBlocker: true,
   skipPinned: true,
   skipAudible: true,
+  protectUnsavedForms: true,
   whitelist: [],
 };
 
@@ -33,9 +36,7 @@ async function ensureActiveMap() {
 }
 
 function recordActiveFast(tabId, ts) {
-  if (memActiveMap === null) {
-    memActiveMap = {};
-  }
+  if (memActiveMap === null) memActiveMap = {};
   memActiveMap[String(tabId)] = ts;
   if (!flushTimer) {
     flushTimer = setTimeout(() => {
@@ -62,9 +63,7 @@ async function ensureConfigLoaded() {
   let fileCfg = {};
   try {
     const resp = await fetch(chrome.runtime.getURL("config.json"));
-    if (resp.ok) {
-      fileCfg = await resp.json();
-    }
+    if (resp.ok) fileCfg = await resp.json();
   } catch (_) {}
 
   const stored = await chrome.storage.local.get(["fastchromeConfig", "totalDiscards"]);
@@ -74,6 +73,7 @@ async function ensureConfigLoaded() {
       ...stored.fastchromeConfig,
       settingsUrl: fileCfg.settingsUrl || stored.fastchromeConfig.settingsUrl || "",
       statsUrl: fileCfg.statsUrl || stored.fastchromeConfig.statsUrl || "",
+      ramBudgetMb: fileCfg.ramBudgetMb || stored.fastchromeConfig.ramBudgetMb || DEFAULT_CONFIG.ramBudgetMb,
     };
   } else {
     cachedConfig = { ...DEFAULT_CONFIG, ...fileCfg };
@@ -84,6 +84,51 @@ async function ensureConfigLoaded() {
   }
   configLoaded = true;
   return cachedConfig;
+}
+
+async function queryLiveRamMb(cfg) {
+  if (!cfg.statsUrl) return null;
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 350);
+    const resp = await fetch(cfg.statsUrl, { signal: ctrl.signal });
+    clearTimeout(timer);
+    if (!resp.ok) return null;
+    const data = await resp.json();
+    return typeof data.phys_mb === "number" ? data.phys_mb : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function hasUnsavedFormInput(tabId) {
+  // Zero-overhead lazy check: executes ONLY right before discarding a candidate tab!
+  try {
+    const res = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: () => {
+        const els = document.querySelectorAll("textarea, input, [contenteditable='true']");
+        for (const el of els) {
+          if (el.isContentEditable) {
+            const txt = (el.innerText || "").trim();
+            if (txt.length > 0 && txt.length < 50000) return true;
+            continue;
+          }
+          const type = (el.type || "text").toLowerCase();
+          if (["hidden", "submit", "button", "checkbox", "radio", "reset", "file", "image"].includes(type)) {
+            continue;
+          }
+          if (typeof el.value === "string" && el.value.length > 0 && el.value !== el.defaultValue) {
+            return true;
+          }
+        }
+        return false;
+      },
+    });
+    return Boolean(res && res[0] && res[0].result === true);
+  } catch (_) {
+    return false;
+  }
 }
 
 function isProtectedTab(tab, cfg) {
@@ -118,17 +163,24 @@ async function sweepTabs(forceAllInactive = false) {
 
   const tabs = await chrome.tabs.query({});
   const liveCount = tabs.filter((t) => !t.discarded).length;
-  // Adaptive Auto-Turbo cap: scales down as total tabs climb so RAM stays O(1)
-  const adaptiveHotCap =
+  if (!forceAllInactive && liveCount <= 1) {
+    return { discardedNow: 0 };
+  }
+
+  // Direct RAM-pressure coupling: if real kernel physical RAM exceeds budget, tighten cap to 1!
+  const liveRamMb = forceAllInactive ? null : await queryLiveRamMb(cfg);
+  const ramOverBudget = liveRamMb !== null && liveRamMb > (cfg.ramBudgetMb || 768);
+
+  let adaptiveHotCap =
     tabs.length >= 40
       ? Math.min(2, cfg.hotTabLimit)
       : tabs.length >= 15
         ? Math.min(3, cfg.hotTabLimit)
         : Math.max(1, cfg.hotTabLimit);
 
-  // Only short-circuit if there is literally <= 1 live tab (nothing idle to hibernate)
-  if (!forceAllInactive && liveCount <= 1) {
-    return { discardedNow: 0 };
+  if (ramOverBudget) {
+    // Under heavy RAM pressure (e.g. mega-SPAs like Gmail/YouTube/X), keep only active tab warm!
+    adaptiveHotCap = 1;
   }
 
   const now = Date.now();
@@ -152,30 +204,49 @@ async function sweepTabs(forceAllInactive = false) {
     .sort((a, b) => (activeMap[String(a.id)] || 0) - (activeMap[String(b.id)] || 0));
 
   const excess = Math.max(0, liveCount - adaptiveHotCap);
-  const toDiscard = new Set();
+  const toCheck = new Set();
 
   if (forceAllInactive) {
-    for (const t of candidates) toDiscard.add(t.id);
+    for (const t of candidates) toCheck.add(t.id);
   } else {
     for (let i = 0; i < Math.min(excess, candidates.length); i++) {
-      toDiscard.add(candidates[i].id);
+      // Avoid instantly discarding a brand-new tab (<8s old) unless forced or huge tab count
+      const age = now - (activeMap[String(candidates[i].id)] || 0);
+      if (age >= 8000 || tabs.length >= 12) {
+        toCheck.add(candidates[i].id);
+      }
     }
     const idleMs = Math.max(5, cfg.idleDiscardSeconds) * 1000;
     for (const t of candidates) {
       const last = activeMap[String(t.id)] || 0;
       if (now - last >= idleMs) {
-        toDiscard.add(t.id);
+        toCheck.add(t.id);
       }
     }
   }
 
   let discardedNow = 0;
-  if (toDiscard.size > 0) {
-    const results = await Promise.allSettled(
-      Array.from(toDiscard).map((tabId) => chrome.tabs.discard(tabId))
-    );
-    discardedNow = results.filter((r) => r.status === "fulfilled").length;
-    totalDiscards += discardedNow;
+  if (toCheck.size > 0) {
+    const ids = Array.from(toCheck);
+    const finalDiscardIds = [];
+    if (cfg.protectUnsavedForms && !forceAllInactive && ids.length <= 12) {
+      const checks = await Promise.all(
+        ids.map(async (id) => ({ id, dirty: await hasUnsavedFormInput(id) }))
+      );
+      for (const c of checks) {
+        if (!c.dirty) finalDiscardIds.push(c.id);
+      }
+    } else {
+      finalDiscardIds.push(...ids);
+    }
+
+    if (finalDiscardIds.length > 0) {
+      const results = await Promise.allSettled(
+        finalDiscardIds.map((tabId) => chrome.tabs.discard(tabId))
+      );
+      discardedNow = results.filter((r) => r.status === "fulfilled").length;
+      totalDiscards += discardedNow;
+    }
   }
 
   if (discardedNow > 0) {
@@ -223,7 +294,6 @@ chrome.runtime.onStartup.addListener(() => {
 });
 
 chrome.tabs.onActivated.addListener(({ tabId }) => {
-  // Pure synchronous RAM update — zero storage IPC on tab switch!
   recordActiveFast(tabId, Date.now());
   scheduleSweep(800);
 });
@@ -232,7 +302,6 @@ chrome.tabs.onCreated.addListener((tab) => {
   if (tab.id !== undefined) {
     recordActiveFast(tab.id, Date.now());
   }
-  // Never disturb Cmd+T new tab paint — sweep runs after page finishes loading
 });
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {

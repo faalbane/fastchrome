@@ -1,0 +1,75 @@
+{
+  "chrome": {
+    "name": "Google Chrome (stock)",
+    "sites": {
+      "Wikipedia": {
+        "domInteractiveMs": 1275,
+        "loadEventMs": 1486,
+        "transferKb": 67,
+        "resources": 25,
+        "wallMs": 1591
+      },
+      "Hacker News": {
+        "domInteractiveMs": 940,
+        "loadEventMs": 1010,
+        "transferKb": 5,
+        "resources": 6,
+        "wallMs": 1054
+      },
+      "CNN Lite / Tech": {
+        "wallMs": 20124,
+        "timeout": true
+      },
+      "MDN Docs": {
+        "domInteractiveMs": 185,
+        "loadEventMs": 342,
+        "transferKb": 24,
+        "resources": 63,
+        "wallMs": 622
+      }
+    },
+    "phys_mb": 946.7
+  },
+  "fastchrome": {
+    "name": "FastChrome v0.4.0 (200-rule C++ DNR)",
+    "sites": {
+      "Wikipedia": {
+        "domInteractiveMs": 156,
+        "loadEventMs": 383,
+        "transferKb": 67,
+        "resources": 22,
+        "wallMs": 426
+      },
+      "Hacker News": {
+        "domInteractiveMs": 880,
+        "loadEventMs": 1011,
+        "transferKb": 5,
+        "resources": 6,
+        "wallMs": 1074
+      },
+      "CNN Lite / Tech": {
+        "domInteractiveMs": 665,
+        "loadEventMs": 4969,
+        "transferKb": 65,
+        "resources": 259,
+        "wallMs": 4988
+      },
+      "MDN Docs": {
+        "domInteractiveMs": 121,
+        "loadEventMs": 352,
+        "transferKb": 24,
+        "resources": 64,
+        "wallMs": 437
+      }
+    },
+    "phys_mb": 713.1
+  },
+  "wake_latency": {
+    "median_wake_ms": 235.5,
+    "samples_ms": [
+      273.4,
+      235.5,
+      189.8
+    ]
+  }
+}

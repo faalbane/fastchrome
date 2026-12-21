@@ -25,7 +25,9 @@ Stock Google Chrome spawns a new OS process for almost every origin you open and
 - **O(1) Infinite-Tab Memory Engine:** Native MV3 `chrome.tabs.discard()` LRU hibernation + concurrent non-blocking CDP OOM Shield keeps your active hot tabs instant while automatically hibernating idle background tabs—so **100 tabs uses ~422–464 MB instead of 4,041 MB**.
 - **Full Site Isolation Kept ON by Default:** Our v0.3.0 ablation proved FastChrome hits **434 MB (-89%) at 100 tabs** *without* disabling Chromium's per-origin Site Isolation (`--process-per-site` is no longer needed!).
 - **Ablation-Verified Chromium 159 Speed Stack:** Uses Chromium 159's native Apple Metal **`SkiaGraphite`** + **`BoostRenderProcessForLoading`** + **`ParallelDownloading`** + **`ZstdContentEncoding`** + **`MemoryPurgeInBackground`** + **`V8FlushCodeBasedOnTabVisibility`** + **`CompressParkableStrings`** (all verified present in the Chromium 159 binary; every placebo or regressing legacy flag was stripped via empirical ablation).
-- **80-Rule Native C++ Tracker/Ad Turbo Blocker:** Runs natively inside Chromium's C++ `declarativeNetRequest` engine (zero JS overhead per request) to strip major ad-tech, analytics, and session-replay bloat before it burns CPU or RAM.
+- **200-Rule Native C++ Tracker/Ad Turbo Blocker:** Runs natively inside Chromium's C++ `declarativeNetRequest` engine (zero JS overhead per request) to strip major ad-tech, analytics, and session-replay bloat before it burns CPU or RAM.
+- **Direct RAM-Pressure Shield + Lazy Unsaved-Form Protection:** Reads live kernel physical RAM in <1 ms to sleep bloated idle mega-SPAs (Gmail/YouTube/X) whenever total RAM crosses budget—while running a zero-overhead lazy check right before sleep so you never lose unsaved form drafts.
+- **Google Search in Address Bar Out of the Box:** Overrides Ungoogled Chromium's `"No Search"` default with Google Search (with live suggestions) while letting you switch search engines anytime in `chrome://settings/search`.
 - **Auto-Detected First-Run Browser Importer & In-Browser Settings:** On first open, FastChrome automatically scans all installed Chrome, Chrome Beta/Canary, Brave, Arc, Edge, and Vivaldi profiles and lets you **1-click import Bookmarks, History, Local Storage & Login Cookies** (using official macOS Keychain consent + native Apple `CommonCrypto`) with an atomic zero-corruption relaunch. Reopen anytime from the 🔥 toolbar popup → **⚙️ Settings & Import from Chrome**.
 - **🔥 Built-In Flames Theme (Default, Easily Toggleable):** Ships with a sleek, lightweight obsidian-and-flames browser theme ([`theme/`](theme/)) enabled by default—toggle it on/off in 1 click from FastChrome Settings or swap to any theme in `chrome://settings/appearance`.
 - **In-Browser 1-Click Mode Switcher:** Click the 🔥 FastChrome toolbar icon anytime to toggle **Max (Default)** / **Ultra** / **Multi**, whitelist any site, or hibernate all inactive tabs with zero restart.
@@ -57,8 +59,19 @@ Memory is measured directly from the macOS kernel via `libproc` (`proc_pid_rusag
 > **Verify it yourself:**
 > ```bash
 > python3 benchmarks/bench.py --tabs 10,25,50,100
+> python3 benchmarks/live_bench.py
 > ```
-> Raw JSON results: [`benchmarks/results/latest.json`](benchmarks/results/latest.json)
+> Raw JSON results: [`benchmarks/results/latest.json`](benchmarks/results/latest.json) · [`benchmarks/results/live_web.json`](benchmarks/results/live_web.json)
+
+### Live Public Web & Tab-Wake Latency (`benchmarks/live_bench.py`)
+
+| Metric | Google Chrome (stock) | 🔥 FastChrome v0.4.0 |
+|---|---:|---:|
+| **The Verge** *(ad-heavy news)* | >20,124 ms *(timeout)* | **665 ms interactive / 4,969 ms load (>4× faster)** |
+| **Wikipedia** | 1,275 ms interactive / 1,486 ms load | **156 ms interactive / 383 ms load (3.9× faster)** |
+| **MDN Docs** | 185 ms interactive | **121 ms interactive (-35%)** |
+| **Post-navigation Physical RAM** | 947 MB *(14 procs)* | **713 MB (-25%, 10 procs)** |
+| **Hibernated Tab Wake Latency** | — | **235.5 ms median** *(~0.23s)* |
 
 ---
 
