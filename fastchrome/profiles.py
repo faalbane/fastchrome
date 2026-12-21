@@ -253,7 +253,24 @@ def seed_profile_preferences(user_data_dir: str, profile: FastChromeProfile) -> 
     high_eff["time_before_discard_in_minutes"] = max(1, profile.idle_discard_seconds // 60)
     prefs.setdefault("browser", {})["enable_spellchecking"] = False
     prefs.setdefault("signin", {})["allowed_on_next_startup"] = False
-    prefs.setdefault("search", {})["suggest_enabled"] = False
+    prefs.setdefault("search", {})["suggest_enabled"] = True
+
+    # Ungoogled Chromium defaults to "No Search" (http://{searchTerms}).
+    # Pre-seed Google Search once so the omnibox works like Chrome out of the box,
+    # while still allowing users to switch search engines anytime in chrome://settings/search.
+    if "default_search_provider_data" not in prefs:
+        prefs["default_search_provider_data"] = {
+            "template_url_data": {
+                "short_name": "Google",
+                "keyword": "google.com",
+                "url": "https://www.google.com/search?q={searchTerms}",
+                "suggestions_url": "https://www.google.com/complete/search?client=chrome&q={searchTerms}",
+                "favicon_url": "https://www.google.com/favicon.ico",
+                "safe_for_autoreplace": True,
+                "prepopulate_id": 1,
+                "is_active": 1,
+            }
+        }
     prefs.setdefault("profile", {})["default_content_setting_values"] = {
         **prefs.get("profile", {}).get("default_content_setting_values", {}),
         "notifications": 2,
