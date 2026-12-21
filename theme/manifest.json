@@ -1,37 +1,37 @@
 {
   "manifest_version": 3,
   "name": "FastChrome Flames Theme",
-  "version": "0.3.1",
-  "description": "Default blazing-fast obsidian & flames theme for FastChrome (easily toggleable in Settings or chrome://settings/appearance).",
+  "version": "0.3.3",
+  "description": "Default blazing-fast obsidian & organic flames theme for FastChrome (easily toggleable in Settings or chrome://settings/appearance).",
   "theme": {
     "images": {
       "theme_frame": "images/frame.png",
       "theme_frame_inactive": "images/frame_inactive.png",
-      "theme_ntp_background": "images/ntp.png"
+      "theme_ntp_background": "images/ntp.jpg"
     },
     "colors": {
-      "frame": [16, 10, 12],
-      "frame_inactive": [13, 11, 14],
-      "toolbar": [22, 16, 18],
-      "tab_text": [255, 247, 237],
-      "tab_background_text": [203, 182, 170],
-      "tab_background_text_inactive": [148, 134, 128],
-      "bookmark_text": [253, 186, 116],
-      "ntp_background": [9, 7, 11],
-      "ntp_text": [248, 250, 252],
+      "frame": [14, 9, 10],
+      "frame_inactive": [12, 10, 12],
+      "toolbar": [34, 24, 26],
+      "tab_text": [255, 255, 255],
+      "tab_background_text": [248, 236, 224],
+      "tab_background_text_inactive": [186, 172, 164],
+      "bookmark_text": [253, 198, 137],
+      "ntp_background": [9, 6, 8],
+      "ntp_text": [255, 255, 255],
       "ntp_link": [251, 146, 60],
-      "omnibox_background": [14, 10, 12],
-      "omnibox_text": [255, 247, 237],
-      "button_background": [36, 22, 20],
+      "omnibox_background": [18, 13, 15],
+      "omnibox_text": [255, 255, 255],
+      "button_background": [48, 32, 30],
       "toolbar_button_icon": [251, 146, 60]
     },
     "tints": {
-      "buttons": [0.07, 0.9, 0.65],
+      "buttons": [0.07, 0.9, 0.72],
       "frame": [-1, -1, -1]
     },
     "properties": {
       "ntp_background_alignment": "bottom",
-      "ntp_background_repeat": "no-repeat"
+      "ntp_background_repeat": "repeat-x"
     }
   }
 }

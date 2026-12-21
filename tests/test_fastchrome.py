@@ -50,7 +50,7 @@ class TestFastChromeCore(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             seed_profile_preferences(tmp, PROFILES["turbo"])
             prefs = json.loads((Path(tmp) / "Default" / "Preferences").read_text(encoding="utf-8"))
-            self.assertEqual(prefs["net"]["network_prediction_options"], 2)
+            self.assertEqual(prefs["net"]["network_prediction_options"], 0)
             self.assertEqual(prefs["performance_tuning"]["high_efficiency_mode"]["state"], 2)
             self.assertFalse(prefs["background_mode"]["enabled"])
 

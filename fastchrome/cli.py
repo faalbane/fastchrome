@@ -184,7 +184,12 @@ def cmd_launch(args: argparse.Namespace) -> int:
 
 
 def cmd_install_app(args: argparse.Namespace) -> int:
-    """Create a native macOS FastChrome.app bundle in ~/Applications (or custom dir)."""
+    """Create a true standalone macOS FastChrome.app (single Dock icon, FastChrome menu bar).
+
+    Uses APFS Copy-on-Write (`cp -cR`) to clone Chromium.app at ~0 MB extra disk
+    cost, swaps in the flaming FastChrome icon & Info.plist branding, wires the
+    bundled Chromium executable through FastChrome's launcher, and ad-hoc signs.
+    """
     if platform.system() != "Darwin":
         print("install-app creates a macOS .app bundle. On Linux, run ./bin/fastchrome directly or add to PATH.")
         return 1
@@ -193,51 +198,63 @@ def cmd_install_app(args: argparse.Namespace) -> int:
     if not os.access(target_dir, os.W_OK) and args.app_dir == "/Applications":
         target_dir = Path.home() / "Applications"
     app_path = target_dir / "FastChrome.app"
-    macos_dir = app_path / "Contents" / "MacOS"
-    res_dir = app_path / "Contents" / "Resources"
-    macos_dir.mkdir(parents=True, exist_ok=True)
-    res_dir.mkdir(parents=True, exist_ok=True)
+    chromium_app = Path("/Applications/Chromium.app")
+    if not chromium_app.is_dir():
+        chromium_app = Path.home() / "Applications" / "Chromium.app"
 
-    # Use our custom flaming FastChrome .icns icon (fall back to Chromium icon if absent)
-    custom_icns = REPO_ROOT / "assets" / "fastchrome.icns"
-    chromium_icns = Path("/Applications/Chromium.app/Contents/Resources/app.icns")
-    chosen_icns = custom_icns if custom_icns.is_file() else chromium_icns
-    icon_entry = ""
-    if chosen_icns.is_file():
-        shutil.copy2(chosen_icns, res_dir / "app.icns")
-        icon_entry = "  <key>CFBundleIconFile</key>\n  <string>app.icns</string>\n"
-
-    info_plist = f"""<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>CFBundleName</key>
-  <string>FastChrome</string>
-  <key>CFBundleDisplayName</key>
-  <string>FastChrome</string>
-  <key>CFBundleIdentifier</key>
-  <string>dev.fastchrome.browser</string>
-  <key>CFBundleVersion</key>
-  <string>0.2.0</string>
-  <key>CFBundleShortVersionString</key>
-  <string>0.2.0</string>
-  <key>CFBundleExecutable</key>
-  <string>FastChrome</string>
-  <key>CFBundlePackageType</key>
-  <string>APPL</string>
-{icon_entry}  <key>LSMinimumSystemVersion</key>
-  <string>13.0</string>
-  <key>NSHighResolutionCapable</key>
-  <true/>
-</dict>
-</plist>
-"""
-    (app_path / "Contents" / "Info.plist").write_text(info_plist, encoding="utf-8")
-
-    launcher_path = macos_dir / "FastChrome"
     python_exec = sys.executable
     cli_bin = REPO_ROOT / "bin" / "fastchrome"
-    launcher_script = f"""#!/bin/bash
+    custom_icns = REPO_ROOT / "assets" / "fastchrome.icns"
+    plistbuddy = "/usr/libexec/PlistBuddy"
+
+    def _plist_set(plist_file: Path, key: str, value: str, val_type: str = "string") -> None:
+        rc = subprocess.run(
+            [plistbuddy, "-c", f"Set :{key} {value}", str(plist_file)],
+            capture_output=True,
+            check=False,
+        ).returncode
+        if rc != 0:
+            subprocess.run(
+                [plistbuddy, "-c", f"Add :{key} {val_type} {value}", str(plist_file)],
+                capture_output=True,
+                check=False,
+            )
+
+    if app_path.exists():
+        shutil.rmtree(app_path)
+
+    if chromium_app.is_dir():
+        # APFS CoW clone: ~0 MB extra disk, single Dock icon with running dot + FastChrome menu bar!
+        rc = subprocess.run(["cp", "-cR", str(chromium_app), str(app_path)], check=False).returncode
+        if rc != 0:
+            shutil.copytree(chromium_app, app_path, symlinks=True)
+
+        res_dir = app_path / "Contents" / "Resources"
+        if custom_icns.is_file():
+            shutil.copy2(custom_icns, res_dir / "app.icns")
+
+        # Update Info.plist branding & point executable to our FastChromeLauncher via native PlistBuddy
+        plist_path = app_path / "Contents" / "Info.plist"
+        _plist_set(plist_path, "CFBundleName", "FastChrome")
+        _plist_set(plist_path, "CFBundleDisplayName", "FastChrome")
+        _plist_set(plist_path, "CFBundleExecutable", "FastChromeLauncher")
+        _plist_set(plist_path, "CFBundleIconFile", "app.icns")
+        _plist_set(
+            plist_path,
+            "NSLocalNetworkUsageDescription",
+            "FastChrome uses localhost connections for its local memory governor, settings bridge, and developer servers.",
+        )
+
+        # Update localized InfoPlist.strings so macOS menu bar always displays FastChrome
+        for lproj in res_dir.glob("*.lproj"):
+            strings_file = lproj / "InfoPlist.strings"
+            if strings_file.is_file():
+                _plist_set(strings_file, "CFBundleName", "FastChrome")
+                _plist_set(strings_file, "CFBundleDisplayName", "FastChrome")
+
+        embedded_bin = app_path / "Contents" / "MacOS" / "Chromium"
+        launcher_path = app_path / "Contents" / "MacOS" / "FastChromeLauncher"
+        launcher_script = f"""#!/bin/bash
 ARGS=()
 for arg in "$@"; do
   case "$arg" in
@@ -245,14 +262,48 @@ for arg in "$@"; do
     *) ARGS+=("$arg") ;;
   esac
 done
-exec "{python_exec}" "{cli_bin}" launch --profile "{args.profile}" --quiet "${{ARGS[@]}}"
+exec "{python_exec}" "{cli_bin}" launch --profile "{args.profile}" --binary "{embedded_bin}" --quiet "${{ARGS[@]}}"
 """
-    launcher_path.write_text(launcher_script, encoding="utf-8")
-    launcher_path.chmod(launcher_path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        launcher_path.write_text(launcher_script, encoding="utf-8")
+        launcher_path.chmod(launcher_path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
-    print(f"⚡ Installed native macOS app: {app_path}")
+        # Ad-hoc sign the cloned bundle so macOS Hardened Runtime / library validation match cleanly
+        subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(app_path)], capture_output=True, check=False)
+        subprocess.run(["xattr", "-dr", "com.apple.quarantine", str(app_path)], capture_output=True, check=False)
+    else:
+        # Lightweight wrapper fallback if Chromium.app is in a custom path
+        macos_dir = app_path / "Contents" / "MacOS"
+        res_dir = app_path / "Contents" / "Resources"
+        macos_dir.mkdir(parents=True, exist_ok=True)
+        res_dir.mkdir(parents=True, exist_ok=True)
+        if custom_icns.is_file():
+            shutil.copy2(custom_icns, res_dir / "app.icns")
+        plist_xml = """<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>FastChrome</string>
+  <key>CFBundleDisplayName</key><string>FastChrome</string>
+  <key>CFBundleIdentifier</key><string>dev.fastchrome.browser</string>
+  <key>CFBundleVersion</key><string>0.3.3</string>
+  <key>CFBundleShortVersionString</key><string>0.3.3</string>
+  <key>CFBundleExecutable</key><string>FastChrome</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleIconFile</key><string>app.icns</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+</dict></plist>
+"""
+        (app_path / "Contents" / "Info.plist").write_text(plist_xml, encoding="utf-8")
+        launcher_path = macos_dir / "FastChrome"
+        launcher_path.write_text(
+            f'#!/bin/bash\nexec "{python_exec}" "{cli_bin}" launch --profile "{args.profile}" --quiet "$@"\n',
+            encoding="utf-8",
+        )
+        launcher_path.chmod(launcher_path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+    print(f"🔥 Installed standalone macOS app: {app_path}")
     print(f"   Default profile: {args.profile}")
-    print("   You can now launch FastChrome from Spotlight, Launchpad, or the Dock!")
+    print("   Single Dock icon with running indicator + 'FastChrome' menu bar ready!")
     return 0
 
 

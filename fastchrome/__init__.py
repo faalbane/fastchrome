@@ -1,3 +1,3 @@
 """FastChrome: Open-source ultra-fast, infinite-tab, memory-efficient Chromium runtime."""
 
-__version__ = "0.3.2"
+__version__ = "0.3.3"

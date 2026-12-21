@@ -243,7 +243,9 @@ def seed_profile_preferences(user_data_dir: str, profile: FastChromeProfile) -> 
         except (OSError, json.JSONDecodeError):
             prefs = {}
 
-    prefs.setdefault("net", {})["network_prediction_options"] = 2
+    # Keep lightweight DNS prefetch + TLS preconnect ON for faster link/new-tab loads
+    # (heavy RAM-eating Prerender2 / NoStatePrefetch remain disabled via --disable-features)
+    prefs.setdefault("net", {})["network_prediction_options"] = 0
     prefs.setdefault("background_mode", {})["enabled"] = False
     perf = prefs.setdefault("performance_tuning", {})
     high_eff = perf.setdefault("high_efficiency_mode", {})
