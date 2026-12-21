@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="338" height="72" viewBox="0 0 338 72" role="img" aria-label="Download for Mac. Free, Apple silicon, macOS 13 or later">
+  <rect width="338" height="72" rx="14" fill="#c2410c"/>
+  <g fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M42 20v23M32 34l10 10 10-10M28 52h28"/>
+  </g>
+  <g fill="#fff" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+    <text x="78" y="33" font-size="21" font-weight="600">Download for Mac</text>
+    <text x="78" y="54" font-size="13">Free · Apple silicon · macOS 13 or later</text>
+  </g>
+</svg>

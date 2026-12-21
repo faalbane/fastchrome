@@ -1,0 +1,79 @@
+# The engine: what FastChrome changes in Chromium, and what it doesn't
+
+FastChrome runs [ungoogled-chromium](https://github.com/ungoogled-software/ungoogled-chromium-macos)
+as its maintainers build it. The version and checksum are pinned in
+[`packaging/engine.json`](../packaging/engine.json). FastChrome changes how it is started, adds one
+extension, and puts it in its own app bundle.
+
+Versions up to 0.5 also shipped about 30 "speed" flags and six C++ patches. We measured the flags,
+read the patches against Chromium's source, and removed nearly all of them. This page records why,
+so nobody has to do it again.
+
+## Flags
+
+Measured with [`benchmarks/ablate.py`](../benchmarks/ablate.py) on an Apple M4 with 24 GB, Chromium
+159.0.8154.112: every arm runs once per round in random order, and a difference only counts when the
+95% bootstrap interval of the median excludes zero. Startup and page speed used 14 rounds; memory,
+new tabs and Back used 4 rounds, with five tabs open.
+
+| Change | Result | Decision |
+|---|---|---|
+| Back/forward cache of 1 page per tab (Chromium: 6) | Back takes 24 ms, against 53 ms with none. 44 MB for the page it keeps | **Kept** |
+| No spare renderer process | Saves 14 MB. New tabs 24 ms slower, Back 40 ms slower | Removed |
+| `--renderer-process-limit=4` | Same cost as no spare renderer: it stops Chromium from keeping one | Removed |
+| `EnableDrDc` | No faster at anything | Removed |
+| `ThreadedBodyLoader`, `RendererSideContentDecoding`, `ParallelDownloading` | No measurable difference | Removed |
+| `V8MemoryReducer`, `CompressParkableStrings`, `MemoryPurgeInBackground` and three more | No measurable difference | Removed |
+| The whole `--enable-features` list from 0.5 | Used 24 MB more, no faster | Removed |
+
+No flag made startup, DOM, JavaScript or canvas measurably faster than Chromium's defaults.
+
+What we add does cost something at launch: about 55 ms on a profile that has been used before (40
+rounds, 95% interval 8 to 116 ms). That is Chromium starting our extension; without it there is no
+measurable difference. Making the theme's images smaller did not help.
+
+Others needed no measurement:
+
+* **Already on by default on macOS:** `SkiaGraphite`, `BoostRenderProcessForLoading`,
+  `PreconnectToSearch`, `HttpCacheNoVarySearch`, `AsyncDns`, `WebAssemblyTiering`,
+  `PartitionAllocMemoryReclaimer`, `UrgentPageDiscarding`, `IntensiveWakeUpThrottling`.
+* **Not in this version of Chromium at all:** `EnableEarlyHints`, `ZstdContentEncoding`,
+  `SpeculationRulesPrefetch`, `GlobalMediaControls`, `--aggressive-cache-discard`,
+  `--media-cache-size`, `--remote-debugging-address`, `--disable-domain-reliability`,
+  `--disable-client-side-phishing-detection`.
+* **Harmful:** `Canvas2DHibernation` is off upstream because it blanks PDF previews and corrupts
+  canvases on Apple silicon. `--disable-hang-monitor` removes the dialog for stuck pages.
+  `--remote-debugging-port` lets any program on the computer read every cookie.
+  `--disk-cache-size` at 128 MB only makes pages download again.
+
+## The memory governor
+
+Up to 0.5 a Python process asked every background page to purge its JavaScript memory over the
+debugging port. `Memory.forciblyPurgeJavaScriptMemory` does not collect garbage: it destroys the
+JavaScript of every page in that process, which can include the tab in front. With eight tabs open
+on one site, all eight were dead within eight seconds. It saved 9 to 12 MB at 30 tabs and used 38 MB
+itself. It is gone, and so is the port.
+
+## C++ patches
+
+None of the six applied to the tag they were written for (`git apply --check`, 159.0.8154.112).
+
+| Patch | In the real source | Verdict |
+|---|---|---|
+| 0001 Disable the spare renderer | `kSpareRendererForSitePerProcess` in `content_features.cc` | Slower, see above |
+| 0002 Disable the back/forward cache | `kBackForwardCache` in the same file | A smaller cache is better, and needs only a flag |
+| 0003 Memory Saver after 5 minutes | The file is `components/performance_manager/user_tuning/prefs.cc` | The extension does this with more protection for unsaved work |
+| 0004 Reclaim PartitionAlloc every second | There is no `kDefaultReclaimInterval` | Changes nothing that exists |
+| 0005 Throttle timers after 5 s, not 5 min | It is already 60 s for a loaded page | Breaks background work in tabs that are kept awake on purpose |
+| 0006 Compile everything with `-O3` | Hot code already is. Chromium's own note in `build/config/compiler/BUILD.gn` measures no real gain for the rest, and a larger binary | No gain |
+
+## Why not build our own Chromium?
+
+ungoogled-chromium's macOS builds already use the official-build settings, ThinLTO and Chromium's
+PGO profiles, which is where compiler speed comes from. Our `args.gn` turned on the same three, and
+turned **off** H.264, AAC and Widevine, so many video sites would have stopped working. The build
+workflow hid failed patches, never fetched the PGO profiles, and could not finish within GitHub's
+six-hour limit.
+
+A fork also has to rebuild and re-test for each Chromium security release, usually within days.
+That is worth it for a change that can't be made any other way. We have none yet.

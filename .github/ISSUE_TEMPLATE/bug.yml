@@ -1,0 +1,19 @@
+name: Something is broken
+description: A page, a tab, an import or the app itself misbehaves
+body:
+  - type: textarea
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: How can we make it happen?
+      description: The steps, and the website if you can share it.
+  - type: input
+    attributes:
+      label: Versions
+      description: FastChrome (Finder → Get Info), macOS, and Mac model
+      placeholder: FastChrome 0.6.0, macOS 26.2, MacBook Air M4
+    validations:
+      required: true

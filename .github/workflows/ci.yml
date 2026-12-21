@@ -1,22 +1,34 @@
-name: FastChrome CI
+name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
-  verify:
+  linux:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Syntax & unit checks
-        run: |
-          python3 -m py_compile fastchrome/*.py benchmarks/*.py bin/fastchrome
-          python3 -m unittest discover -s tests -v
-      - name: Validate MV3 extension manifest & DNR rules
-        run: |
-          python3 -c "import json; m=json.load(open('extension/manifest.json')); r=json.load(open('extension/turbo_rules.json')); assert m['manifest_version']==3 and len(r)>=20"
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+      - run: python3 -m compileall -q benchmarks packaging tests
+      - run: python3 -m unittest tests.test_product.TestBlocklist -v
+
+  # The product runs on macOS, so this is where the real browser tests are.
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+      - run: brew install --cask ungoogled-chromium && xattr -dr com.apple.quarantine /Applications/Chromium.app
+      - run: cargo build --release --locked
+      - run: python3 -m unittest discover -s tests -v
+      - name: The app and DMG build
+        run: ENGINE_APP=/Applications/Chromium.app packaging/release.sh --dry-run
+      - run: brew style Casks/fastchrome.rb

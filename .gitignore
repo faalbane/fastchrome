@@ -4,6 +4,6 @@ __pycache__/
 .DS_Store
 .venv/
 dist/
-build/out/
+target/
 *.log
 Cached Theme.pak

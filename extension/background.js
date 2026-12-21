@@ -1,369 +1,440 @@
-// FastChrome Auto-Turbo Engine v0.4.0 (MV3 Service Worker)
-// - Direct kernel RAM-pressure coupling via localhost /api/stats (<1ms check)
-// - Zero-overhead lazy unsaved-form protection (one-shot check only right before discard)
-// - Adaptive O(1) infinite-tab hibernation via chrome.tabs.discard()
-// - Zero-jitter in-memory tab timestamp cache & Cmd+T fast path
-// - 200-rule native C++ declarativeNetRequest tracker/ad-tech blocker
+// FastChrome Auto-Turbo Engine (MV3 service worker)
+//
+// Puts background tabs to sleep with chrome.tabs.discard(). Chromium applies NONE of its own
+// safety checks to extension discards (DiscardReason::EXTERNAL is "always allow"), so every
+// protection a user relies on (drafts, calls, picture-in-picture, PDFs) has to be enforced here.
 
 const DEFAULT_CONFIG = {
   enabled: true,
   hotTabLimit: 4,
-  idleDiscardSeconds: 30,
-  ramBudgetMb: 768,
+  idleDiscardSeconds: 600,
+  ramBudgetMb: 2048,
   turboBlocker: true,
+  updateCheck: true,
   skipPinned: true,
   skipAudible: true,
   protectUnsavedForms: true,
   whitelist: [],
 };
 
-let totalDiscards = 0;
-let cachedConfig = { ...DEFAULT_CONFIG };
-let configLoaded = false;
-let memActiveMap = null;
-let flushTimer = null;
-let pendingSweepTimer = null;
+// Settings the user can change from the popup. Everything else always comes from config.json,
+// which the launcher rewrites on every start, so CLI flags and profile changes take effect.
+const USER_KEYS = ["whitelist", "turboBlocker", "updateCheck"];
+const NATIVE_HOST = "dev.fastchrome.host";
+const INSPECT_TIMEOUT_MS = 1500;
+const NEW_TAB_GRACE_MS = 8000;
+// How long to believe a tab that said it has something to lose, before asking it again.
+const RECHECK_MS = 5 * 60 * 1000;
 
-async function ensureActiveMap() {
-  if (memActiveMap !== null) return memActiveMap;
-  try {
-    const data = await chrome.storage.session.get("lastActiveMap");
-    memActiveMap = data.lastActiveMap || {};
-  } catch (_) {
-    memActiveMap = {};
-  }
-  return memActiveMap;
-}
+// ---------------------------------------------------------------- config
 
-function recordActiveFast(tabId, ts) {
-  if (memActiveMap === null) memActiveMap = {};
-  memActiveMap[String(tabId)] = ts;
-  if (!flushTimer) {
-    flushTimer = setTimeout(() => {
-      flushTimer = null;
-      if (memActiveMap) {
-        chrome.storage.session.set({ lastActiveMap: memActiveMap }).catch(() => {});
+let configPromise = null;
+let sleptThisSession = 0;
+
+function loadConfig() {
+  configPromise ??= (async () => {
+    let fileCfg = {};
+    try {
+      const resp = await fetch(chrome.runtime.getURL("config.json"));
+      if (resp.ok) fileCfg = await resp.json();
+    } catch (_) {}
+    const { userConfig, fastchromeConfig: legacy } = await chrome.storage.local.get([
+      "userConfig",
+      "fastchromeConfig",
+    ]);
+    let user = userConfig;
+    if (!user) {
+      user = {};
+      if (legacy) {
+        // Up to v0.5 the whole config was frozen into storage on first run. Keep only real choices.
+        if (legacy.whitelist?.length) user.whitelist = legacy.whitelist;
+        if (legacy.turboBlocker === false) user.turboBlocker = false;
+        await chrome.storage.local.remove(["fastchromeConfig", "totalDiscards"]);
       }
-    }, 2000);
-  }
+      await chrome.storage.local.set({ userConfig: user });
+    }
+    ({ sleptThisSession = 0 } = await chrome.storage.session.get("sleptThisSession"));
+    return { ...DEFAULT_CONFIG, ...fileCfg, ...user };
+  })();
+  return configPromise;
 }
 
-async function applyBlockerState(enabled) {
-  try {
-    await chrome.declarativeNetRequest.updateEnabledRulesets(
-      enabled
-        ? { enableRulesetIds: ["turbo_blocker"] }
-        : { disableRulesetIds: ["turbo_blocker"] }
-    );
-  } catch (_) {}
+async function updateUserConfig(changes) {
+  const cfg = await loadConfig();
+  const { userConfig = {} } = await chrome.storage.local.get("userConfig");
+  for (const key of USER_KEYS) {
+    if (key in changes) userConfig[key] = cfg[key] = changes[key];
+  }
+  await chrome.storage.local.set({ userConfig });
+  return cfg;
 }
 
-async function ensureConfigLoaded() {
-  if (configLoaded) return cachedConfig;
-  let fileCfg = {};
-  try {
-    const resp = await fetch(chrome.runtime.getURL("config.json"));
-    if (resp.ok) fileCfg = await resp.json();
-  } catch (_) {}
-
-  const stored = await chrome.storage.local.get(["fastchromeConfig", "totalDiscards"]);
-  if (stored.fastchromeConfig) {
-    cachedConfig = {
-      ...DEFAULT_CONFIG,
-      ...stored.fastchromeConfig,
-      settingsUrl: fileCfg.settingsUrl || stored.fastchromeConfig.settingsUrl || "",
-      statsUrl: fileCfg.statsUrl || stored.fastchromeConfig.statsUrl || "",
-      ramBudgetMb: fileCfg.ramBudgetMb || stored.fastchromeConfig.ramBudgetMb || DEFAULT_CONFIG.ramBudgetMb,
-    };
-  } else {
-    cachedConfig = { ...DEFAULT_CONFIG, ...fileCfg };
-    await chrome.storage.local.set({ fastchromeConfig: cachedConfig });
-  }
-  if (typeof stored.totalDiscards === "number") {
-    totalDiscards = stored.totalDiscards;
-  }
-  configLoaded = true;
-  return cachedConfig;
+async function applyBlockerState() {
+  const { turboBlocker } = await loadConfig();
+  const active = (await chrome.declarativeNetRequest.getEnabledRulesets()).includes("turbo_blocker");
+  if (active === Boolean(turboBlocker)) return;
+  await chrome.declarativeNetRequest.updateEnabledRulesets(
+    turboBlocker ? { enableRulesetIds: ["turbo_blocker"] } : { disableRulesetIds: ["turbo_blocker"] }
+  );
 }
 
-async function queryLiveRamMb(cfg) {
-  if (!cfg.statsUrl) return null;
-  try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 350);
-    const resp = await fetch(cfg.statsUrl, { signal: ctrl.signal });
-    clearTimeout(timer);
-    if (!resp.ok) return null;
-    const data = await resp.json();
-    return typeof data.phys_mb === "number" ? data.phys_mb : null;
-  } catch (_) {
-    return null;
-  }
+// ---------------------------------------------------------------- recency
+//
+// Tab.lastAccessed is when a tab was *activated*. Idle time has to run from when the user *left*
+// it, so remember that too, in session storage because this worker is killed after 30 s idle.
+
+let recencyPromise = null;
+
+function loadRecency() {
+  recencyPromise ??= chrome.storage.session
+    .get("recency")
+    .then((d) => ({ lastSeen: {}, activeByWindow: {}, keepUntil: {}, ...d.recency }));
+  return recencyPromise;
 }
 
-async function hasUnsavedFormInput(tabId) {
-  // Zero-overhead lazy check: executes ONLY right before discarding a candidate tab!
-  try {
-    const res = await chrome.scripting.executeScript({
-      target: { tabId },
-      func: () => {
-        const els = document.querySelectorAll("textarea, input, [contenteditable='true']");
-        for (const el of els) {
-          if (el.isContentEditable) {
-            const txt = (el.innerText || "").trim();
-            if (txt.length > 0 && txt.length < 50000) return true;
-            continue;
-          }
-          const type = (el.type || "text").toLowerCase();
-          if (["hidden", "submit", "button", "checkbox", "radio", "reset", "file", "image"].includes(type)) {
-            continue;
-          }
-          if (typeof el.value === "string" && el.value.length > 0 && el.value !== el.defaultValue) {
-            return true;
-          }
-        }
-        return false;
-      },
-    });
-    return Boolean(res && res[0] && res[0].result === true);
-  } catch (_) {
+async function touch(tabId, windowId = null) {
+  const r = await loadRecency();
+  const now = Date.now();
+  if (windowId !== null) {
+    const previous = r.activeByWindow[windowId];
+    if (previous !== undefined) r.lastSeen[previous] = now;
+    r.activeByWindow[windowId] = tabId;
+  }
+  r.lastSeen[tabId] = now;
+  await chrome.storage.session.set({ recency: r });
+}
+
+function lastUse(tab, recency) {
+  return Math.max(recency.lastSeen[tab.id] || 0, tab.lastAccessed || 0);
+}
+
+// ---------------------------------------------------------------- protection
+
+// Runs inside the page, once, only when that tab is about to be discarded. Returns why the tab
+// must stay awake, or null.
+async function findReasonToStayAwake() {
+  if (document.contentType === "application/pdf") return "pdf";
+  if (document.pictureInPictureElement || window.documentPictureInPicture?.window) return "pip";
+
+  const granted = async (name) => {
+    try {
+      return (await navigator.permissions.query({ name })).state === "granted";
+    } catch (_) {
+      return false;
+    }
+  };
+  // Extensions cannot see capture state, but capturing needs these grants. A muted or quiet call
+  // is not `audible`, so without this check it would be dropped.
+  if ((await granted("microphone")) || (await granted("camera"))) return "capture";
+  if (window.Notification?.permission === "granted") return "notifications";
+  // Listening to a call or watching a shared screen needs no grant, and may be silent for a while.
+  for (const media of document.querySelectorAll("video, audio")) {
+    if (media.srcObject?.active) return "stream";
+  }
+
+  // Would the page ask "Leave site?" if the user closed it? Then it knows of something unsaved.
+  const leaving = document.createEvent("BeforeUnloadEvent");
+  leaving.initEvent("beforeunload", false, true);
+  window.dispatchEvent(leaving);
+  if (leaving.defaultPrevented || leaving.returnValue) return "unsaved";
+
+  // Code editors keep their text where the scan below cannot see it, and dropped files are nowhere
+  // in the page at all, so for those go by what the user did.
+  const happened = (type) => performance.eventCounts.get(type) > 0;
+  if (happened("drop")) return "drop";
+  if (
+    (happened("input") || happened("keydown")) &&
+    (document.designMode === "on" || document.querySelector(".monaco-editor, .ace_editor, .CodeMirror"))
+  ) {
+    return "editor";
+  }
+
+  const anyOpen = async (api) => {
+    try {
+      return (await api.getDevices()).some((d) => d.opened);
+    } catch (_) {
+      return false;
+    }
+  };
+  if ((navigator.usb && (await anyOpen(navigator.usb))) || (navigator.hid && (await anyOpen(navigator.hid)))) {
+    return "device";
+  }
+
+  const NOT_TEXT = new Set(["hidden", "submit", "button", "reset", "image", "range", "color"]);
+  const edited = (el, focused) => {
+    if (el.isContentEditable) return el.innerText.trim().length > 0;
+    if (el.localName === "select") {
+      return el.matches(":user-valid, :user-invalid");
+    }
+    if (el.type === "checkbox" || el.type === "radio") return el.checked !== el.defaultChecked;
+    if (el.type === "file") return el.files.length > 0;
+    if (NOT_TEXT.has(el.type) || !el.value || el.matches(":autofill")) return false;
+    // React and friends mirror value into defaultValue, so also ask the browser whether the user
+    // touched the field (:user-valid / :user-invalid) or is still in it.
+    return el.value !== el.defaultValue || el.matches(":user-valid, :user-invalid") || el === focused;
+  };
+  const scan = (root) => {
+    const focused = root.activeElement;
+    for (const el of root.querySelectorAll("*")) {
+      if (el.shadowRoot && scan(el.shadowRoot)) return true;
+      if (
+        (el.localName === "input" || el.localName === "textarea" || el.localName === "select" ||
+          (el.hasAttribute("contenteditable") && el.isContentEditable)) &&
+        edited(el, focused)
+      ) {
+        return true;
+      }
+    }
     return false;
+  };
+  return scan(document) ? "draft" : null;
+}
+
+async function mustStayAwake(tabId) {
+  let timer;
+  const timeout = new Promise((resolve) => {
+    timer = setTimeout(() => resolve("unresponsive"), INSPECT_TIMEOUT_MS);
+  });
+  try {
+    const inspection = chrome.scripting
+      .executeScript({ target: { tabId, allFrames: true }, func: findReasonToStayAwake })
+      .then((frames) => frames.map((f) => f.result).find(Boolean) || null);
+    return Boolean(await Promise.race([inspection, timeout]));
+  } catch (err) {
+    // Network error pages and the Web Store cannot be scripted and hold nothing worth keeping.
+    // Anything else we failed to look at stays awake: never guess with someone's draft.
+    return !/error page|gallery cannot be scripted/i.test(String(err));
+  } finally {
+    clearTimeout(timer);
   }
 }
 
-function isProtectedTab(tab, cfg) {
-  if (!tab || tab.id === undefined) return true;
-  if (tab.active || tab.discarded) return true;
+function isProtectedTab(tab, cfg, visibleSplits) {
+  if (tab.id === undefined || tab.active || tab.discarded) return true;
+  if (tab.autoDiscardable === false) return true;
+  // The other half of a side-by-side split view is on screen but not `active`.
+  if (tab.splitViewId !== undefined && visibleSplits.has(tab.splitViewId)) return true;
   if (cfg.skipPinned && tab.pinned) return true;
   if (cfg.skipAudible && tab.audible) return true;
-  const url = tab.url || "";
-  if (
-    !url ||
-    url.startsWith("chrome://") ||
-    url.startsWith("chrome-extension://") ||
-    url.startsWith("devtools://") ||
-    url === "about:blank"
-  ) {
-    return true;
-  }
+  let url;
   try {
-    const host = new URL(url).hostname;
-    if (cfg.whitelist.some((w) => host === w || host.endsWith("." + w))) {
-      return true;
-    }
+    url = new URL(tab.url);
   } catch (_) {
     return true;
   }
-  return false;
+  if (url.protocol !== "http:" && url.protocol !== "https:" && url.protocol !== "file:") return true;
+  return cfg.whitelist.some((w) => url.hostname === w || url.hostname.endsWith("." + w));
 }
 
-async function sweepTabs(forceAllInactive = false) {
-  const cfg = await ensureConfigLoaded();
+// ---------------------------------------------------------------- sweeping
+
+// Starts FastChrome's native helper for a few milliseconds; nothing stays running in between.
+async function queryLiveRamMb() {
+  try {
+    return (await chrome.runtime.sendNativeMessage(NATIVE_HOST, { cmd: "stats" })).physMb ?? null;
+  } catch (_) {
+    return null; // plain Chromium with only the extension loaded
+  }
+}
+
+// Returns the tabs to put to sleep, and whether some over the limit are still too new for that.
+function pickCandidates(tabs, cfg, recency, now, ramOverBudget, forceAllInactive) {
+  const visibleSplits = new Set(tabs.filter((t) => t.active && t.splitViewId >= 0).map((t) => t.splitViewId));
+  const idle = tabs
+    .filter((t) => !isProtectedTab(t, cfg, visibleSplits))
+    .filter((t) => forceAllInactive || !(recency.keepUntil[t.id] > now))
+    .sort((a, b) => lastUse(a, recency) - lastUse(b, recency));
+  if (forceAllInactive) return { candidates: idle, moreSoon: false };
+
+  const hotCap = ramOverBudget ? 1 : Math.max(1, cfg.hotTabLimit);
+
+  // Tabs that may never sleep (pinned, playing, holding a draft) don't use up the limit.
+  const excess = idle.length + tabs.filter((t) => t.active).length - hotCap;
+  const crowded = tabs.filter((t) => !t.discarded).length >= 12;
+  const idleMs = Math.max(5, cfg.idleDiscardSeconds) * 1000;
+  const candidates = idle.filter((t, i) => {
+    const age = now - lastUse(t, recency);
+    return age >= idleMs || (i < excess && (age >= NEW_TAB_GRACE_MS || crowded));
+  });
+  return { candidates, moreSoon: candidates.length < Math.min(excess, idle.length) };
+}
+
+async function runSweep(forceAllInactive) {
+  const cfg = await loadConfig();
   if (!cfg.enabled && !forceAllInactive) return { discardedNow: 0 };
 
   const tabs = await chrome.tabs.query({});
-  const liveCount = tabs.filter((t) => !t.discarded).length;
-  if (!forceAllInactive && liveCount <= 1) {
-    return { discardedNow: 0 };
+  const recency = await loadRecency();
+  const open = new Set(tabs.map((t) => String(t.id)));
+  for (const map of [recency.lastSeen, recency.keepUntil]) {
+    for (const id of Object.keys(map)) if (!open.has(id)) delete map[id];
   }
 
-  // Direct RAM-pressure coupling: if real kernel physical RAM exceeds budget, tighten cap to 1!
-  const liveRamMb = forceAllInactive ? null : await queryLiveRamMb(cfg);
-  const ramOverBudget = liveRamMb !== null && liveRamMb > (cfg.ramBudgetMb || 768);
-
-  let adaptiveHotCap =
-    tabs.length >= 40
-      ? Math.min(2, cfg.hotTabLimit)
-      : tabs.length >= 15
-        ? Math.min(3, cfg.hotTabLimit)
-        : Math.max(1, cfg.hotTabLimit);
-
-  if (ramOverBudget) {
-    // Under heavy RAM pressure (e.g. mega-SPAs like Gmail/YouTube/X), keep only active tab warm!
-    adaptiveHotCap = 1;
-  }
-
+  if (!forceAllInactive && tabs.filter((t) => !t.discarded).length <= 1) return { discardedNow: 0 };
+  const ramMb = forceAllInactive ? null : await queryLiveRamMb();
+  const ramOverBudget = ramMb !== null && ramMb > cfg.ramBudgetMb;
   const now = Date.now();
-  const activeMap = await ensureActiveMap();
-  const liveIds = new Set();
-  for (const tab of tabs) {
-    const key = String(tab.id);
-    liveIds.add(key);
-    if (!(key in activeMap)) {
-      activeMap[key] = tab.active ? now : now - 5000;
-    } else if (tab.active) {
-      activeMap[key] = now;
-    }
-  }
-  for (const key of Object.keys(activeMap)) {
-    if (!liveIds.has(key)) delete activeMap[key];
-  }
+  const { candidates, moreSoon } = pickCandidates(tabs, cfg, recency, now, ramOverBudget, forceAllInactive);
+  if (moreSoon) scheduleSweep(NEW_TAB_GRACE_MS);
 
-  const candidates = tabs
-    .filter((t) => !isProtectedTab(t, cfg))
-    .sort((a, b) => (activeMap[String(a.id)] || 0) - (activeMap[String(b.id)] || 0));
-
-  const excess = Math.max(0, liveCount - adaptiveHotCap);
-  const toCheck = new Set();
-
-  if (forceAllInactive) {
-    for (const t of candidates) toCheck.add(t.id);
-  } else {
-    for (let i = 0; i < Math.min(excess, candidates.length); i++) {
-      // Avoid instantly discarding a brand-new tab (<8s old) unless forced or huge tab count
-      const age = now - (activeMap[String(candidates[i].id)] || 0);
-      if (age >= 8000 || tabs.length >= 12) {
-        toCheck.add(candidates[i].id);
+  const results = await Promise.all(
+    candidates.map(async ({ id }) => {
+      try {
+        if (cfg.protectUnsavedForms && (await mustStayAwake(id))) {
+          recency.keepUntil[id] = now + RECHECK_MS;
+          return false;
+        }
+        // The user may have switched to this tab while it was being inspected.
+        if ((await chrome.tabs.get(id)).active) return false;
+        await chrome.tabs.discard(id);
+        return true;
+      } catch (_) {
+        return false; // closed mid-sweep
       }
-    }
-    const idleMs = Math.max(5, cfg.idleDiscardSeconds) * 1000;
-    for (const t of candidates) {
-      const last = activeMap[String(t.id)] || 0;
-      if (now - last >= idleMs) {
-        toCheck.add(t.id);
-      }
-    }
-  }
-
-  let discardedNow = 0;
-  if (toCheck.size > 0) {
-    const ids = Array.from(toCheck);
-    const finalDiscardIds = [];
-    if (cfg.protectUnsavedForms && !forceAllInactive && ids.length <= 12) {
-      const checks = await Promise.all(
-        ids.map(async (id) => ({ id, dirty: await hasUnsavedFormInput(id) }))
-      );
-      for (const c of checks) {
-        if (!c.dirty) finalDiscardIds.push(c.id);
-      }
-    } else {
-      finalDiscardIds.push(...ids);
-    }
-
-    if (finalDiscardIds.length > 0) {
-      const results = await Promise.allSettled(
-        finalDiscardIds.map((tabId) => chrome.tabs.discard(tabId))
-      );
-      discardedNow = results.filter((r) => r.status === "fulfilled").length;
-      totalDiscards += discardedNow;
-    }
-  }
-
+    })
+  );
+  await chrome.storage.session.set({ recency });
+  const discardedNow = results.filter(Boolean).length;
   if (discardedNow > 0) {
-    chrome.storage.local.set({ totalDiscards }).catch(() => {});
+    sleptThisSession += discardedNow;
+    await chrome.storage.session.set({ sleptThisSession });
+    await updateBadge();
   }
-  await updateBadge(tabs.filter((t) => t.discarded).length + discardedNow);
   return { discardedNow };
 }
 
-function scheduleSweep(delayMs = 1200) {
-  if (pendingSweepTimer) clearTimeout(pendingSweepTimer);
-  pendingSweepTimer = setTimeout(() => {
-    pendingSweepTimer = null;
-    sweepTabs(false);
-  }, delayMs);
+// Alarms, tab switches and the popup can all ask at once; overlapping sweeps would double-inspect.
+let sweepQueue = Promise.resolve();
+
+function sweepTabs(forceAllInactive = false) {
+  const run = sweepQueue.then(() => runSweep(forceAllInactive));
+  sweepQueue = run.catch(() => {});
+  return run;
 }
 
-async function updateBadge(knownHibernated = null) {
+let pendingSweepTimer = null;
+
+function scheduleSweep(delayMs) {
+  clearTimeout(pendingSweepTimer);
+  pendingSweepTimer = setTimeout(() => sweepTabs(false), delayMs);
+}
+
+async function updateBadge() {
+  if (await availableUpdate()) {
+    await chrome.action.setBadgeBackgroundColor({ color: "#f97316" });
+    await chrome.action.setBadgeText({ text: "↑" });
+    return;
+  }
+  const sleeping = (await chrome.tabs.query({ discarded: true })).length;
+  await chrome.action.setBadgeText({ text: sleeping > 0 ? String(sleeping) : "" });
+}
+
+// ---------------------------------------------------------------- updates
+//
+// Chromium fixes security holes every week or two and FastChrome does not update itself, so ask
+// GitHub once a day whether there is a newer release. The request carries nothing about the user.
+
+function isNewer(candidate, current) {
+  const a = candidate.split(".").map(Number);
+  const b = current.split(".").map(Number);
+  const i = a.findIndex((n, j) => n !== (b[j] ?? 0));
+  return i >= 0 && a[i] > (b[i] ?? 0);
+}
+
+async function availableUpdate() {
+  const { latestVersion } = await chrome.storage.local.get("latestVersion");
+  return latestVersion && isNewer(latestVersion, chrome.runtime.getManifest().version) ? latestVersion : null;
+}
+
+async function checkForUpdate() {
+  if (!(await loadConfig()).updateCheck) return;
   try {
-    let hibernated = knownHibernated;
-    if (hibernated === null) {
-      const tabs = await chrome.tabs.query({});
-      hibernated = tabs.filter((t) => t.discarded).length;
-    }
-    await chrome.action.setBadgeText({ text: hibernated > 0 ? String(hibernated) : "" });
-    await chrome.action.setBadgeBackgroundColor({ color: "#10b981" });
-  } catch (_) {}
+    const resp = await fetch("https://api.github.com/repos/faalbane/fastchrome/releases/latest");
+    const { tag_name: tag } = resp.ok ? await resp.json() : {};
+    if (/^v\d+(\.\d+)*$/.test(tag)) await chrome.storage.local.set({ latestVersion: tag.slice(1) });
+    await updateBadge();
+  } catch (_) {} // offline; tomorrow is soon enough
 }
 
-chrome.runtime.onInstalled.addListener(() => {
-  chrome.alarms.create("fastchrome-sweep", { periodInMinutes: 0.5 });
-  setTimeout(async () => {
-    const cfg = await ensureConfigLoaded();
-    await applyBlockerState(Boolean(cfg.turboBlocker));
-    await updateBadge();
-  }, 1500);
+// ---------------------------------------------------------------- events
+
+async function onLaunch() {
+  await chrome.alarms.create("fastchrome-sweep", { periodInMinutes: 0.5 });
+  await chrome.alarms.create("fastchrome-update", { delayInMinutes: 5, periodInMinutes: 24 * 60 });
+  await chrome.action.setBadgeBackgroundColor({ color: "#10b981" });
+  await Promise.all([applyBlockerState(), updateBadge()]);
+
+  const cfg = await loadConfig();
+  const { welcomed } = await chrome.storage.session.get("welcomed");
+  if (cfg.showWelcome && !welcomed) {
+    await chrome.storage.session.set({ welcomed: true });
+    await chrome.tabs.create({ url: "welcome.html" });
+  }
+}
+
+// An unpacked extension gets onInstalled, onStartup or both depending on the launch.
+let launchPromise = null;
+const launchOnce = () => (launchPromise ??= onLaunch());
+chrome.runtime.onInstalled.addListener(launchOnce);
+chrome.runtime.onStartup.addListener(launchOnce);
+
+chrome.tabs.onActivated.addListener(async ({ tabId, windowId }) => {
+  await touch(tabId, windowId);
+  scheduleSweep(1000);
 });
 
-chrome.runtime.onStartup.addListener(() => {
-  chrome.alarms.create("fastchrome-sweep", { periodInMinutes: 0.5 });
-  setTimeout(async () => {
-    await ensureConfigLoaded();
-    await updateBadge();
-  }, 1500);
-});
-
-chrome.tabs.onActivated.addListener(({ tabId }) => {
-  recordActiveFast(tabId, Date.now());
-  scheduleSweep(800);
-});
-
-chrome.tabs.onCreated.addListener((tab) => {
-  if (tab.id !== undefined) {
-    recordActiveFast(tab.id, Date.now());
+chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
+  // Sound just stopped, or a page just finished loading: start its idle clock now.
+  if (changeInfo.audible === false) await touch(tabId);
+  if (changeInfo.status === "complete" && !tab.discarded) {
+    await touch(tabId);
+    scheduleSweep(1000);
   }
 });
 
-chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-  if (changeInfo.status === "complete") {
-    const url = tab.url || "";
-    if (url.startsWith("http://") || url.startsWith("https://")) {
-      recordActiveFast(tabId, tab.active ? Date.now() : Date.now() - 2000);
-      scheduleSweep(1000);
-    }
-  }
-});
-
-chrome.tabs.onRemoved.addListener((tabId) => {
-  if (memActiveMap) delete memActiveMap[String(tabId)];
-  updateBadge();
-});
+chrome.tabs.onRemoved.addListener(updateBadge);
 
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === "fastchrome-sweep") {
-    sweepTabs(false);
-  }
+  if (alarm.name === "fastchrome-sweep") sweepTabs(false);
+  if (alarm.name === "fastchrome-update") checkForUpdate();
 });
 
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-  (async () => {
-    const cfg = await ensureConfigLoaded();
-    if (msg.type === "GET_STATUS") {
+async function handleMessage(msg) {
+  const cfg = await loadConfig();
+  switch (msg.type) {
+    case "GET_STATUS": {
       const tabs = await chrome.tabs.query({});
-      const activeTabs = tabs.filter((t) => !t.discarded).length;
-      const hibernatedTabs = tabs.filter((t) => t.discarded).length;
       const [current] = await chrome.tabs.query({ active: true, currentWindow: true });
-      let currentHost = "";
-      try {
-        currentHost = current && current.url ? new URL(current.url).hostname : "";
-      } catch (_) {}
-      sendResponse({
+      const url = current?.url && URL.canParse(current.url) ? new URL(current.url) : null;
+      const sleeping = tabs.filter((t) => t.discarded).length;
+      return {
         config: cfg,
-        activeTabs,
-        hibernatedTabs,
-        totalTabs: tabs.length,
-        totalDiscards,
-        currentHost,
-      });
-    } else if (msg.type === "HIBERNATE_NOW") {
-      const res = await sweepTabs(true);
-      sendResponse(res);
-    } else if (msg.type === "UPDATE_CONFIG") {
-      cachedConfig = { ...cfg, ...msg.config };
-      await chrome.storage.local.set({ fastchromeConfig: cachedConfig });
-      if ("turboBlocker" in msg.config) {
-        await applyBlockerState(Boolean(cachedConfig.turboBlocker));
-      }
-      await sweepTabs(false);
-      sendResponse({ ok: true, config: cachedConfig });
-    } else if (msg.type === "TOGGLE_WHITELIST" && msg.host) {
-      const list = new Set(cfg.whitelist || []);
-      if (list.has(msg.host)) list.delete(msg.host);
-      else list.add(msg.host);
-      cachedConfig = { ...cfg, whitelist: Array.from(list) };
-      await chrome.storage.local.set({ fastchromeConfig: cachedConfig });
-      sendResponse({ ok: true, whitelist: cachedConfig.whitelist });
+        activeTabs: tabs.length - sleeping,
+        hibernatedTabs: sleeping,
+        sleptThisSession,
+        update: await availableUpdate(),
+        currentHost: url && /^https?:$/.test(url.protocol) ? url.hostname : "",
+      };
     }
-  })();
+    case "GET_RAM":
+      return queryLiveRamMb();
+    case "HIBERNATE_NOW":
+      return sweepTabs(true);
+    case "UPDATE_CONFIG":
+      await updateUserConfig(msg.config);
+      await applyBlockerState();
+      return { ok: true };
+    case "TOGGLE_WHITELIST": {
+      const list = new Set(cfg.whitelist);
+      if (!list.delete(msg.host)) list.add(msg.host);
+      await updateUserConfig({ whitelist: [...list] });
+      return { ok: true };
+    }
+  }
+  return null;
+}
+
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  handleMessage(msg).then(sendResponse, () => sendResponse(null));
   return true;
 });

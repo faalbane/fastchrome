@@ -1,362 +1,98 @@
 {
-  "meta": {
-    "timestamp_utc": "2026-12-21T21:10:39.907348+00:00",
-    "machine": "Apple M4 \u00b7 24 GB RAM \u00b7 macOS 26.2",
-    "tab_counts": [
-      10,
-      25,
-      50,
-      100
-    ],
-    "headless": true,
-    "settle_sec": 5.0,
-    "memory_metric": "macOS ri_phys_footprint (proc_pid_rusage)"
+  "machine": "Apple M4, 24 GB, macOS 26.2",
+  "date": "2026-12-21",
+  "versions": {
+    "Google Chrome": "Google Chrome 159.0.8154.108",
+    "Chromium": "Chromium 159.0.8154.112",
+    "FastChrome": "Chromium 159.0.8154.112",
+    "FastChrome ultra": "Chromium 159.0.8154.112"
   },
-  "browsers": [
-    {
-      "name": "Google Chrome (stock)",
-      "version": "Google Chrome 159.0.8154.108",
-      "profile": "stock",
-      "startup_ms": 3260.9,
-      "speed": {
-        "domMs": 93.7,
-        "jsMs": 49,
-        "canvasMs": 1241.5,
-        "totalMs": 1384.2,
-        "score": 72.2,
-        "checksum": 36679
+  "speed": {
+    "Google Chrome": {
+      "startup_ms": {
+        "median": 966.6,
+        "q1": 769.4,
+        "q3": 1033.5
       },
-      "tabs": {
-        "10": {
-          "phys_mb": 771.6,
-          "rss_mb": 2314.9,
-          "process_count": 22,
-          "renderer_count": 18,
-          "by_role_mb": {
-            "browser": 85.0,
-            "gpu": 171.8,
-            "network": 16.8,
-            "renderer": 488.7,
-            "utility": 6.9
-          }
-        },
-        "25": {
-          "phys_mb": 1354.2,
-          "rss_mb": 3704.6,
-          "process_count": 38,
-          "renderer_count": 32,
-          "by_role_mb": {
-            "browser": 110.0,
-            "gpu": 232.9,
-            "network": 16.1,
-            "renderer": 983.1,
-            "utility": 8.3
-          }
-        },
-        "50": {
-          "phys_mb": 2202.2,
-          "rss_mb": 6293.5,
-          "process_count": 58,
-          "renderer_count": 53,
-          "by_role_mb": {
-            "browser": 134.4,
-            "gpu": 230.5,
-            "network": 19.5,
-            "renderer": 1763.5,
-            "utility": 10.4
-          }
-        },
-        "100": {
-          "phys_mb": 4040.8,
-          "rss_mb": 10964.9,
-          "process_count": 108,
-          "renderer_count": 103,
-          "by_role_mb": {
-            "browser": 196.9,
-            "gpu": 313.5,
-            "network": 27.8,
-            "renderer": 3444.5,
-            "utility": 14.6
-          }
-        }
-      },
-      "extension_loaded": false
+      "page_ms": {
+        "median": 76.7,
+        "q1": 75.7,
+        "q3": 79.2
+      }
     },
-    {
-      "name": "Ungoogled Chromium (stock)",
-      "version": "Chromium 159.0.8154.112",
-      "profile": "stock",
-      "startup_ms": 1437.8,
-      "speed": {
-        "domMs": 84.5,
-        "jsMs": 51.9,
-        "canvasMs": 15.5,
-        "totalMs": 151.9,
-        "score": 658.3,
-        "checksum": 36679
+    "Chromium": {
+      "startup_ms": {
+        "median": 724.6,
+        "q1": 692.1,
+        "q3": 929.2
       },
-      "tabs": {
-        "10": {
-          "phys_mb": 697.5,
-          "rss_mb": 1947.3,
-          "process_count": 18,
-          "renderer_count": 14,
-          "by_role_mb": {
-            "browser": 73.1,
-            "gpu": 172.4,
-            "network": 12.5,
-            "renderer": 427.3,
-            "utility": 8.7
-          }
-        },
-        "25": {
-          "phys_mb": 1294.1,
-          "rss_mb": 3758.9,
-          "process_count": 33,
-          "renderer_count": 29,
-          "by_role_mb": {
-            "browser": 88.7,
-            "gpu": 227.3,
-            "network": 15.3,
-            "renderer": 943.9,
-            "utility": 10.0
-          }
-        },
-        "50": {
-          "phys_mb": 2172.0,
-          "rss_mb": 6695.6,
-          "process_count": 57,
-          "renderer_count": 53,
-          "by_role_mb": {
-            "browser": 121.3,
-            "gpu": 273.3,
-            "network": 19.7,
-            "renderer": 1740.3,
-            "utility": 12.2
-          }
-        },
-        "100": {
-          "phys_mb": 3987.6,
-          "rss_mb": 11983.0,
-          "process_count": 107,
-          "renderer_count": 103,
-          "by_role_mb": {
-            "browser": 187.2,
-            "gpu": 357.4,
-            "network": 28.7,
-            "renderer": 3373.1,
-            "utility": 16.7
-          }
-        }
-      },
-      "extension_loaded": false
+      "page_ms": {
+        "median": 77.1,
+        "q1": 76.4,
+        "q3": 80.5
+      }
     },
-    {
-      "name": "FastChrome (default)",
-      "version": "Chromium 159.0.8154.112",
-      "profile": "max",
-      "startup_ms": 1157.2,
-      "speed": {
-        "domMs": 95,
-        "jsMs": 49.4,
-        "canvasMs": 5.9,
-        "totalMs": 150.3,
-        "score": 665.3,
-        "checksum": 36679
+    "FastChrome": {
+      "startup_ms": {
+        "median": 891.0,
+        "q1": 741.4,
+        "q3": 957.9
       },
-      "tabs": {
-        "10": {
-          "phys_mb": 399.1,
-          "rss_mb": 1156.0,
-          "process_count": 11,
-          "renderer_count": 7,
-          "by_role_mb": {
-            "browser": 69.5,
-            "gpu": 124.4,
-            "network": 11.3,
-            "renderer": 182.1,
-            "utility": 6.3
-          }
-        },
-        "25": {
-          "phys_mb": 419.8,
-          "rss_mb": 1170.7,
-          "process_count": 11,
-          "renderer_count": 7,
-          "by_role_mb": {
-            "browser": 78.2,
-            "gpu": 171.5,
-            "network": 12.0,
-            "renderer": 195.6,
-            "utility": 6.6
-          }
-        },
-        "50": {
-          "phys_mb": 402.9,
-          "rss_mb": 1117.4,
-          "process_count": 10,
-          "renderer_count": 6,
-          "by_role_mb": {
-            "browser": 89.8,
-            "gpu": 167.5,
-            "network": 12.4,
-            "renderer": 170.3,
-            "utility": 6.9
-          }
-        },
-        "100": {
-          "phys_mb": 464.3,
-          "rss_mb": 1172.2,
-          "process_count": 10,
-          "renderer_count": 6,
-          "by_role_mb": {
-            "browser": 124.8,
-            "gpu": 176.7,
-            "network": 12.8,
-            "renderer": 180.9,
-            "utility": 7.2
-          }
-        }
-      },
-      "extension_loaded": true
+      "page_ms": {
+        "median": 77.1,
+        "q1": 76.6,
+        "q3": 78.0
+      }
     },
-    {
-      "name": "FastChrome (ultra)",
-      "version": "Chromium 159.0.8154.112",
-      "profile": "ultra",
-      "startup_ms": 921.6,
-      "speed": {
-        "domMs": 52.3,
-        "jsMs": 30.7,
-        "canvasMs": 17.3,
-        "totalMs": 100.3,
-        "score": 997,
-        "checksum": 36679
+    "FastChrome ultra": {
+      "startup_ms": {
+        "median": 913.7,
+        "q1": 767.7,
+        "q3": 953.1
       },
-      "tabs": {
-        "10": {
-          "phys_mb": 365.7,
-          "rss_mb": 1029.7,
-          "process_count": 10,
-          "renderer_count": 6,
-          "by_role_mb": {
-            "browser": 71.5,
-            "gpu": 119.6,
-            "network": 11.2,
-            "renderer": 151.8,
-            "utility": 6.3
-          }
-        },
-        "25": {
-          "phys_mb": 368.4,
-          "rss_mb": 1042.9,
-          "process_count": 10,
-          "renderer_count": 5,
-          "by_role_mb": {
-            "browser": 80.0,
-            "gpu": 162.0,
-            "network": 11.8,
-            "renderer": 134.0,
-            "utility": 6.5
-          }
-        },
-        "50": {
-          "phys_mb": 378.2,
-          "rss_mb": 995.2,
-          "process_count": 9,
-          "renderer_count": 5,
-          "by_role_mb": {
-            "browser": 92.2,
-            "gpu": 170.7,
-            "network": 12.4,
-            "renderer": 140.3,
-            "utility": 6.9
-          }
-        },
-        "100": {
-          "phys_mb": 421.9,
-          "rss_mb": 1042.6,
-          "process_count": 9,
-          "renderer_count": 5,
-          "by_role_mb": {
-            "browser": 125.9,
-            "gpu": 174.4,
-            "network": 12.7,
-            "renderer": 143.4,
-            "utility": 7.0
-          }
-        }
-      },
-      "extension_loaded": true
-    },
-    {
-      "name": "FastChrome (strict-iso)",
-      "version": "Chromium 159.0.8154.112",
-      "profile": "max",
-      "startup_ms": 1185.8,
-      "speed": {
-        "domMs": 74.3,
-        "jsMs": 49.7,
-        "canvasMs": 11.9,
-        "totalMs": 135.9,
-        "score": 735.8,
-        "checksum": 36679
-      },
-      "tabs": {
-        "10": {
-          "phys_mb": 389.9,
-          "rss_mb": 1154.4,
-          "process_count": 11,
-          "renderer_count": 7,
-          "by_role_mb": {
-            "browser": 69.3,
-            "gpu": 119.9,
-            "network": 11.4,
-            "renderer": 182.8,
-            "utility": 6.4
-          }
-        },
-        "25": {
-          "phys_mb": 402.1,
-          "rss_mb": 1171.7,
-          "process_count": 11,
-          "renderer_count": 6,
-          "by_role_mb": {
-            "browser": 152.1,
-            "gpu": 162.8,
-            "network": 12.0,
-            "renderer": 169.0,
-            "utility": 6.7
-          }
-        },
-        "50": {
-          "phys_mb": 405.8,
-          "rss_mb": 1118.7,
-          "process_count": 10,
-          "renderer_count": 6,
-          "by_role_mb": {
-            "browser": 90.5,
-            "gpu": 167.5,
-            "network": 12.7,
-            "renderer": 172.2,
-            "utility": 7.0
-          }
-        },
-        "100": {
-          "phys_mb": 434.1,
-          "rss_mb": 1166.8,
-          "process_count": 10,
-          "renderer_count": 6,
-          "by_role_mb": {
-            "browser": 124.6,
-            "gpu": 164.8,
-            "network": 12.3,
-            "renderer": 167.9,
-            "utility": 7.2
-          }
-        }
-      },
-      "extension_loaded": true
+      "page_ms": {
+        "median": 76.9,
+        "q1": 76.7,
+        "q3": 77.2
+      }
     }
-  ]
+  },
+  "wake": {
+    "asleep_ms": {
+      "median": 36.6,
+      "q1": 34.5,
+      "q3": 50.1
+    },
+    "awake_ms": {
+      "median": 19.2,
+      "q1": 11.8,
+      "q3": 25.4
+    }
+  },
+  "memory_mb": {
+    "Google Chrome": {
+      "10": 731,
+      "25": 1206,
+      "50": 2075,
+      "100": 3991
+    },
+    "Chromium": {
+      "10": 637,
+      "25": 1149,
+      "50": 2046,
+      "100": 3901
+    },
+    "FastChrome": {
+      "10": 451,
+      "25": 438,
+      "50": 456,
+      "100": 502
+    },
+    "FastChrome ultra": {
+      "10": 369,
+      "25": 354,
+      "50": 371,
+      "100": 379
+    }
+  }
 }

@@ -1,5 +1,6 @@
 {
   "manifest_version": 3,
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA34u2q52O0DkqfxR0R+tpBtK/j0IZI3ecnE4W/ML2mT8QFOV6tgAWJHeG9vztw4kNIHtaGXEKdJrqqsveIYSYEp1qDJZ/4sHpP2QdL6JcvF9ozGPbTqMj6gtO1MVPKIGTDOEnuN/hjKGYlIveL+MC7ecC/jUyQNsxkxz0uq6/FeOUrP//RWe2erqha0C6iOK/AweZnBeSaquFcuGZ8MA647uLRIBlRUHhnyv29Hq9m8cu6VJoenIPnG5Y/HJ3YiA9tOvPZHR8rNeBRUM2V8Eug6eimrhbiKjYRN4CwwKfj4q2ldeecX320pcnQP9+REImVFjIRn8Mxoy+LWmmsHzCsQIDAQAB",
   "name": "FastChrome Flames Theme",
   "version": "0.3.3",
   "description": "Default blazing-fast obsidian & organic flames theme for FastChrome (easily toggleable in Settings or chrome://settings/appearance).",
@@ -17,7 +18,7 @@
       "tab_background_text": [248, 236, 224],
       "tab_background_text_inactive": [186, 172, 164],
       "bookmark_text": [253, 198, 137],
-      "ntp_background": [9, 6, 8],
+      "ntp_background": [24, 13, 10],
       "ntp_text": [255, 255, 255],
       "ntp_link": [251, 146, 60],
       "omnibox_background": [18, 13, 15],

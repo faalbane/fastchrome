@@ -1,10 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "FastChrome Turbo Engine",
-  "version": "0.5.0",
-  "description": "Adaptive Auto-Turbo O(1) tab hibernation, RAM-pressure shield, lazy form protection, Google omnibox search, and 200-rule C++ tracker/ad blocker.",
-  "permissions": ["tabs", "alarms", "storage", "scripting", "declarativeNetRequest"],
-  "host_permissions": ["http://127.0.0.1/*", "http://*/*", "https://*/*"],
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqtq/IuiIXwLnR7UOCBCmVoRkH93+JcLw5wAfBAdMwTTcGRiBLnlHGHmW2rZmWg8gXJcKWO7+Xx5yzCPORHXrQ7grF9Xwkw2TsvMK3ARxEmDhRq2YouGlEZFSk96FzfWHNT18ll/i5cIG/lMqXpLdShl/lBcyXuDkx+NNd9HXs4/aE91WtVQwfjOQekGenxQqood8tddJHuVlPAKk1FIzceWRV1evApA+g1zzp1+qrIxNv8GoPSpmz0yZSjaIkCao3rSeCK+xvQVieaHCoHcNodB94j5uS1rlF37AfYECgE0cCGPuBh3WGe5N4jP9Iv3m1oMoEvAN2GMBS7cTqcJpYwIDAQAB",
+  "name": "FastChrome Engine",
+  "version": "0.6.0",
+  "description": "Puts unused tabs to sleep without losing drafts or calls, and blocks third-party trackers.",
+  "permissions": ["tabs", "alarms", "storage", "scripting", "declarativeNetRequest", "nativeMessaging"],
+  "host_permissions": ["http://*/*", "https://*/*"],
   "chrome_settings_overrides": {
     "search_provider": {
       "name": "Google",
@@ -35,7 +36,7 @@
     "128": "icons/icon128.png"
   },
   "action": {
-    "default_title": "FastChrome Auto Turbo",
+    "default_title": "FastChrome",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
