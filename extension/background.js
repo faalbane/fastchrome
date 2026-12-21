@@ -48,17 +48,24 @@ async function applyBlockerState(enabled) {
 
 async function ensureConfigLoaded() {
   if (configLoaded) return cachedConfig;
+  let fileCfg = {};
+  try {
+    const resp = await fetch(chrome.runtime.getURL("config.json"));
+    if (resp.ok) {
+      fileCfg = await resp.json();
+    }
+  } catch (_) {}
+
   const stored = await chrome.storage.local.get(["fastchromeConfig", "totalDiscards"]);
   if (stored.fastchromeConfig) {
-    cachedConfig = { ...DEFAULT_CONFIG, ...stored.fastchromeConfig };
+    cachedConfig = {
+      ...DEFAULT_CONFIG,
+      ...stored.fastchromeConfig,
+      // Always refresh ephemeral localhost settingsUrl from current launch's config.json
+      settingsUrl: fileCfg.settingsUrl || stored.fastchromeConfig.settingsUrl || "",
+    };
   } else {
-    try {
-      const resp = await fetch(chrome.runtime.getURL("config.json"));
-      if (resp.ok) {
-        const fileCfg = await resp.json();
-        cachedConfig = { ...DEFAULT_CONFIG, ...fileCfg };
-      }
-    } catch (_) {}
+    cachedConfig = { ...DEFAULT_CONFIG, ...fileCfg };
     await chrome.storage.local.set({ fastchromeConfig: cachedConfig });
   }
   if (typeof stored.totalDiscards === "number") {

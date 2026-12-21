@@ -40,6 +40,7 @@ def stage_extension_for_profile(
     source_ext_dir: Path,
     profile: FastChromeProfile,
     dest_dir: Path | None = None,
+    settings_url: str | None = None,
 ) -> Path:
     """Sync MV3 extension into a deterministic persistent path (or temp dir).
 
@@ -71,6 +72,7 @@ def stage_extension_for_profile(
         "skipPinned": True,
         "skipAudible": True,
         "whitelist": [],
+        "settingsUrl": settings_url or "",
     }
     cfg_path = stage_dir / "config.json"
     new_cfg = json.dumps(cfg, indent=2)

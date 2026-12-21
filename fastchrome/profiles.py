@@ -164,6 +164,7 @@ def build_chromium_flags(
     user_data_dir: str,
     cdp_port: int,
     extension_dir: str | None = None,
+    extension_dirs: list[str] | None = None,
     enable_extension_cdp: bool = True,
     extra_flags: list[str] | None = None,
 ) -> list[str]:
@@ -215,8 +216,13 @@ def build_chromium_flags(
     if enable_extension_cdp:
         flags.append("--enable-unsafe-extension-debugging")
 
-    if extension_dir and os.path.isdir(extension_dir):
-        flags.append(f"--load-extension={extension_dir}")
+    loaded_exts: list[str] = []
+    if extension_dirs:
+        loaded_exts.extend(d for d in extension_dirs if d and os.path.isdir(d))
+    elif extension_dir and os.path.isdir(extension_dir):
+        loaded_exts.append(extension_dir)
+    if loaded_exts:
+        flags.append(f"--load-extension={','.join(loaded_exts)}")
 
     if extra_flags:
         flags.extend(extra_flags)

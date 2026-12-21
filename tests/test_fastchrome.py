@@ -8,14 +8,19 @@ import platform
 import sqlite3
 import tempfile
 import unittest
+import urllib.error
+import urllib.request
 from pathlib import Path
 
+from fastchrome.bridge import LocalControlBridge
 from fastchrome.governor import stage_extension_for_profile
 from fastchrome.importer import (
     _cccrypt_aes128_cbc,
+    apply_staged_import,
     derive_chromium_key,
     import_from_chrome,
     reencrypt_v10_cookie,
+    scan_all_browser_profiles,
 )
 from fastchrome.memory import measure_process_tree
 from fastchrome.profiles import PROFILES, build_chromium_flags, seed_profile_preferences
@@ -121,6 +126,61 @@ class TestFastChromeCore(unittest.TestCase):
             self.assertIn("Bookmarks", report.copied_items)
             self.assertEqual(report.cookies_reencrypted, 1)
             self.assertTrue((dst_profile / "Default" / "Network" / "Cookies").is_file())
+
+    def test_flames_theme_manifest_and_assets(self) -> None:
+        theme_dir = REPO_ROOT / "theme"
+        manifest = json.loads((theme_dir / "manifest.json").read_text(encoding="utf-8"))
+        self.assertIn("theme", manifest)
+        for img_rel in manifest["theme"]["images"].values():
+            self.assertTrue((theme_dir / img_rel).is_file(), f"Missing theme asset: {img_rel}")
+
+    def test_bridge_token_auth_and_profile_scan(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_home = Path(tmp) / "home"
+            chrome_def = (
+                fake_home / "Library" / "Application Support" / "Google" / "Chrome" / "Default"
+                if platform.system() == "Darwin"
+                else fake_home / ".config" / "google-chrome" / "Default"
+            )
+            chrome_def.mkdir(parents=True)
+            (chrome_def / "Bookmarks").write_text("{}", encoding="utf-8")
+
+            user_data = Path(tmp) / "fc_profile"
+            bridge = LocalControlBridge(
+                user_data_dir=user_data,
+                logo_path=REPO_ROOT / "assets" / "fastchrome-logo.png",
+                home_override=fake_home,
+            )
+            bridge.start()
+            try:
+                self.assertTrue(bridge.is_first_run())
+                self.assertTrue(bridge.is_flames_theme_enabled())
+
+                # Unauthorized request must be rejected with 403
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(f"http://127.0.0.1:{bridge.port}/api/profiles", timeout=3.0)
+                self.assertEqual(ctx.exception.code, 403)
+
+                # Authorized request returns scanned profile
+                with urllib.request.urlopen(
+                    f"http://127.0.0.1:{bridge.port}/api/profiles?token={bridge.token}", timeout=3.0
+                ) as resp:
+                    payload = json.loads(resp.read().decode("utf-8"))
+                self.assertTrue(payload["ok"])
+                self.assertEqual(len(payload["profiles"]), 1)
+                self.assertEqual(payload["profiles"][0]["browser_id"], "chrome")
+
+                # Apply staged import atomically
+                staged = Path(tmp) / "staged"
+                (staged / "Default" / "Network").mkdir(parents=True)
+                (staged / "Default" / "Bookmarks").write_text('{"ok":true}', encoding="utf-8")
+                (staged / "Default" / "Network" / "Cookies").write_bytes(b"sqlite")
+                apply_staged_import(staged, user_data)
+                self.assertTrue((user_data / "Default" / "Bookmarks").is_file())
+                self.assertTrue((user_data / "Default" / "Network" / "Cookies").is_file())
+                self.assertFalse(staged.exists())
+            finally:
+                bridge.stop()
 
 
 if __name__ == "__main__":

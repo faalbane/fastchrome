@@ -13,9 +13,11 @@ import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
+from .bridge import LocalControlBridge
 from .governor import MemoryGovernor, stage_extension_for_profile
-from .importer import import_from_chrome, list_chrome_profiles
+from .importer import apply_staged_import, import_from_chrome, scan_all_browser_profiles
 from .memory import measure_process_tree
 from .profiles import (
     PROFILES,
@@ -28,6 +30,7 @@ from .profiles import (
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 EXTENSION_DIR = REPO_ROOT / "extension"
+THEME_DIR = REPO_ROOT / "theme"
 
 
 def _pick_free_port() -> int:
@@ -56,73 +59,125 @@ def cmd_launch(args: argparse.Namespace) -> int:
     os.makedirs(user_data_dir, exist_ok=True)
     seed_profile_preferences(user_data_dir, profile)
 
+    user_data_path = Path(user_data_dir)
+    relaunch_state: dict[str, Any] = {"staged_import": None, "relaunch": False}
+    active_proc: list[subprocess.Popen[bytes] | None] = [None]
+
+    def _trigger_relaunch(staged_dir: Path | None) -> None:
+        relaunch_state["staged_import"] = staged_dir
+        relaunch_state["relaunch"] = True
+        p = active_proc[0]
+        if p is not None and p.poll() is None:
+            p.terminate()
+
+    bridge = LocalControlBridge(
+        user_data_dir=user_data_path,
+        logo_path=REPO_ROOT / "assets" / "fastchrome-logo.png",
+        on_request_relaunch=_trigger_relaunch,
+    )
+    bridge.start()
+
     staged_ext: Path | None = None
     if not args.no_extension and EXTENSION_DIR.is_dir():
-        persistent_ext = Path(user_data_dir) / "FastChromeEngine"
-        staged_ext = stage_extension_for_profile(EXTENSION_DIR, profile, dest_dir=persistent_ext)
-
-    cdp_port = args.cdp_port or _pick_free_port()
-    flags = build_chromium_flags(
-        profile=profile,
-        user_data_dir=user_data_dir,
-        cdp_port=cdp_port,
-        extension_dir=str(staged_ext) if staged_ext else None,
-        enable_extension_cdp=True,
-    )
-    cmd = [chromium_bin, *flags, *args.urls]
-
-    if not args.quiet:
-        print(f"⚡ Launching FastChrome ({profile.name} profile)")
-        print(f"   Engine:          {chromium_bin}")
-        print(f"   Profile dir:     {user_data_dir}")
-        print(f"   Renderer cap:    {profile.renderer_process_limit} processes")
-        print(f"   Hot tab cap:     {profile.hot_tab_limit} tabs (idle hibernate: {profile.idle_discard_seconds}s)")
-        print(f"   RAM budget:      {profile.ram_budget_mb} MB (OOM Shield active)")
-        print(f"   Turbo Blocker:   {'ON (native C++ DNR)' if profile.enable_turbo_blocker else 'OFF'}")
-        print(f"   CDP endpoint:    http://127.0.0.1:{cdp_port}")
-
-    proc = subprocess.Popen(
-        cmd,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-
-    governor: MemoryGovernor | None = None
-    if not args.no_governor:
-        governor = MemoryGovernor(
-            root_pid=proc.pid,
-            cdp_port=cdp_port,
-            user_data_dir=user_data_dir,
-            profile=profile,
-            poll_interval_sec=args.poll_sec,
-            quiet=args.quiet,
-            extension_dir=str(staged_ext) if staged_ext else None,
+        persistent_ext = user_data_path / "FastChromeEngine"
+        staged_ext = stage_extension_for_profile(
+            EXTENSION_DIR,
+            profile,
+            dest_dir=persistent_ext,
+            settings_url=bridge.welcome_url,
         )
-        try:
-            ver = governor.attach_and_bootstrap(timeout=15.0)
-            if not args.quiet:
-                print(f"   Browser:         {ver.get('Browser', 'Chromium')}")
-                print(
-                    f"   Turbo Engine:    {'MV3 native chrome.tabs.discard + DNR' if governor.stats.extension_loaded else 'CDP freeze/GC mode'}"
-                )
-            governor.start()
-        except Exception as exc:
-            print(f"   [warn] Governor could not attach to CDP: {exc}", file=sys.stderr)
 
     def _shutdown(_sig: int, _frame: object) -> None:
-        if governor:
-            governor.stop()
-        if proc.poll() is None:
-            proc.terminate()
+        relaunch_state["staged_import"] = None
+        relaunch_state["relaunch"] = False
+        p = active_proc[0]
+        if p is not None and p.poll() is None:
+            p.terminate()
 
     signal.signal(signal.SIGINT, _shutdown)
     signal.signal(signal.SIGTERM, _shutdown)
 
+    rc = 0
+    first_iteration = True
     try:
-        rc = proc.wait()
+        while True:
+            relaunch_state["staged_import"] = None
+            relaunch_state["relaunch"] = False
+            cdp_port = args.cdp_port or _pick_free_port()
+
+            ext_list: list[str] = []
+            if staged_ext:
+                ext_list.append(str(staged_ext))
+            use_flames_theme = (not args.no_theme) and bridge.is_flames_theme_enabled() and THEME_DIR.is_dir()
+            if use_flames_theme:
+                ext_list.append(str(THEME_DIR))
+
+            flags = build_chromium_flags(
+                profile=profile,
+                user_data_dir=user_data_dir,
+                cdp_port=cdp_port,
+                extension_dirs=ext_list,
+                enable_extension_cdp=True,
+            )
+
+            launch_urls = list(args.urls) if first_iteration else []
+            if first_iteration and not launch_urls and not args.no_onboarding and bridge.is_first_run():
+                launch_urls = [bridge.welcome_url]
+            first_iteration = False
+
+            cmd = [chromium_bin, *flags, *launch_urls]
+
+            if not args.quiet:
+                print(f"🔥 Launching FastChrome ({profile.name} profile)")
+                print(f"   Engine:          {chromium_bin}")
+                print(f"   Profile dir:     {user_data_dir}")
+                print(f"   Site Isolation:  {'FULL (per-origin)' if profile.strict_site_isolation else 'Consolidated'}")
+                print(f"   Hot tab cap:     {profile.hot_tab_limit} tabs (idle hibernate: {profile.idle_discard_seconds}s)")
+                print(f"   RAM shield:      {profile.ram_budget_mb} MB")
+                print(f"   Turbo Blocker:   {'ON (80-rule C++ DNR)' if profile.enable_turbo_blocker else 'OFF'}")
+                print(f"   Settings UI:     {bridge.welcome_url}")
+
+            proc = subprocess.Popen(
+                cmd,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            active_proc[0] = proc
+
+            governor: MemoryGovernor | None = None
+            if not args.no_governor:
+                governor = MemoryGovernor(
+                    root_pid=proc.pid,
+                    cdp_port=cdp_port,
+                    user_data_dir=user_data_dir,
+                    profile=profile,
+                    poll_interval_sec=args.poll_sec,
+                    quiet=args.quiet,
+                    extension_dir=str(staged_ext) if staged_ext else None,
+                )
+                try:
+                    ver = governor.attach_and_bootstrap(timeout=15.0)
+                    if not args.quiet:
+                        print(f"   Browser:         {ver.get('Browser', 'Chromium')}")
+                    governor.start()
+                except Exception as exc:
+                    print(f"   [warn] Governor could not attach to CDP: {exc}", file=sys.stderr)
+
+            try:
+                rc = proc.wait()
+            finally:
+                if governor:
+                    governor.stop()
+                active_proc[0] = None
+
+            staged_import = relaunch_state["staged_import"]
+            if staged_import is not None and staged_import.is_dir():
+                apply_staged_import(staged_import, user_data_path)
+            if relaunch_state["relaunch"]:
+                continue
+            break
     finally:
-        if governor:
-            governor.stop()
+        bridge.stop()
         if not args.quiet:
             print("\nFastChrome exited cleanly.")
     return rc
@@ -201,27 +256,28 @@ exec "{python_exec}" "{cli_bin}" launch --profile "{args.profile}" --quiet "${{A
 
 def cmd_import_chrome(args: argparse.Namespace) -> int:
     if args.list:
-        profiles = list_chrome_profiles()
+        profiles = scan_all_browser_profiles()
         if not profiles:
-            print("No Google Chrome profiles found on this machine.")
+            print("No Chromium-family browser profiles found on this machine.")
             return 1
-        print("Available Google Chrome profiles:")
+        print("Detected browser profiles:")
         for p in profiles:
             email = f" ({p['user']})" if p["user"] else ""
-            print(f"  - {p['dir']:<12s} {p['name']}{email}")
+            print(f"  - [{p['browser_id']}] {p['browser_name']} | {p['profile_dir']:<11s} {p['profile_name']}{email}")
         return 0
 
     dest_dir = Path(
         os.path.abspath(os.path.expanduser(args.profile_dir or f"~/.fastchrome/profiles/{args.profile}"))
     )
-    print(f"Importing Chrome profile '{args.from_profile}' -> {dest_dir}")
+    print(f"Importing [{args.browser}] profile '{args.from_profile}' -> {dest_dir}")
     if args.cookies:
-        print("  Note: macOS will ask your permission to read Chrome & Chromium Safe Storage in Keychain.")
+        print("  Note: macOS will ask your permission to read Keychain Safe Storage.")
         print("  Close FastChrome first so the new Cookies DB is loaded cleanly on next launch.")
     report = import_from_chrome(
         dest_user_data_dir=dest_dir,
         chrome_profile_folder=args.from_profile,
         include_cookies=bool(args.cookies),
+        browser_id=args.browser,
     )
     print("  Imported:", ", ".join(report.copied_items) if report.copied_items else "nothing found")
     if args.cookies:
@@ -285,6 +341,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_launch.add_argument("--poll-sec", type=float, default=3.0, help="Governor poll interval (s)")
     p_launch.add_argument("--no-governor", action="store_true", help="Launch flags only, without CDP daemon")
     p_launch.add_argument("--no-extension", action="store_true", help="Do not load FastChrome MV3 engine")
+    p_launch.add_argument("--no-theme", action="store_true", help="Disable default FastChrome Flames browser theme")
+    p_launch.add_argument("--no-onboarding", action="store_true", help="Skip first-run Chrome importer welcome screen")
     p_launch.add_argument("--quiet", action="store_true", help="Suppress live RAM status bar")
     p_launch.add_argument("urls", nargs="*", help="Optional URLs to open on launch")
     p_launch.set_defaults(func=cmd_launch)
@@ -300,9 +358,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_bench.add_argument("--windowed", action="store_true", help="Run with visible windows")
     p_bench.set_defaults(func=cmd_bench)
 
-    p_imp = sub.add_parser("import-chrome", help="Import bookmarks, history, site storage & optional cookies from Chrome")
-    p_imp.add_argument("--list", action="store_true", help="List available Google Chrome profiles")
-    p_imp.add_argument("--from-profile", default="Default", help="Chrome profile folder name (e.g. 'Default', 'Profile 1')")
+    p_imp = sub.add_parser("import-chrome", help="Import bookmarks, history, site storage & optional cookies from Chrome/Brave/Arc/Edge")
+    p_imp.add_argument("--list", action="store_true", help="List all detected Chrome/Brave/Arc/Edge profiles")
+    p_imp.add_argument("--browser", default="chrome", help="Source browser id (chrome, chrome-beta, chrome-canary, brave, arc, edge, vivaldi)")
+    p_imp.add_argument("--from-profile", default="Default", help="Profile folder name (e.g. 'Default', 'Profile 1')")
     p_imp.add_argument("--profile", choices=list(PROFILES), default="max", help="Destination FastChrome profile")
     p_imp.add_argument("--profile-dir", help="Custom destination FastChrome user-data-dir")
     p_imp.add_argument("--cookies", action="store_true", help="Also migrate encrypted login cookies (uses OS Keychain consent)")

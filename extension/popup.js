@@ -29,6 +29,14 @@ async function refresh() {
     btn.classList.toggle("active", btn.dataset.preset === activePreset);
   });
 
+  const settingsBtn = document.getElementById("settingsBtn");
+  if (st.config.settingsUrl) {
+    settingsBtn.style.display = "block";
+    settingsBtn.dataset.url = st.config.settingsUrl;
+  } else {
+    settingsBtn.style.display = "none";
+  }
+
   const wlBtn = document.getElementById("whitelistBtn");
   if (!st.currentHost) {
     wlBtn.style.display = "none";
@@ -84,6 +92,14 @@ document.getElementById("idleSec").addEventListener("change", async (e) => {
   const val = Math.max(10, parseInt(e.target.value, 10) || 30);
   await chrome.runtime.sendMessage({ type: "UPDATE_CONFIG", config: { idleDiscardSeconds: val } });
   await refresh();
+});
+
+document.getElementById("settingsBtn").addEventListener("click", async (e) => {
+  const url = e.currentTarget.dataset.url;
+  if (url) {
+    await chrome.tabs.create({ url });
+    window.close();
+  }
 });
 
 refresh();
