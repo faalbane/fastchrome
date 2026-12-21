@@ -1,0 +1,25 @@
+From: FastChrome Project <fastchrome@users.noreply.github.com>
+Subject: [PATCH 5/6] Aggressive background JS timer throttling (5s grace period)
+
+Stock Chromium waits 5 minutes before intensively throttling background tab
+setTimeout/setInterval timers to 1 wakeup/minute. Cutting the grace window to
+5 seconds protects foreground tab CPU cores, cuts battery draw, and stops
+background SPAs from continuously dirtying memory pages.
+---
+ third_party/blink/renderer/platform/scheduler/common/features.cc | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/third_party/blink/renderer/platform/scheduler/common/features.cc b/third_party/blink/renderer/platform/scheduler/common/features.cc
+--- a/third_party/blink/renderer/platform/scheduler/common/features.cc
++++ b/third_party/blink/renderer/platform/scheduler/common/features.cc
+@@ -112,7 +112,7 @@ BASE_FEATURE(kIntensiveWakeUpThrottling,
+ const base::FeatureParam<int> kIntensiveWakeUpThrottlingGracePeriodSeconds{
+     &kIntensiveWakeUpThrottling,
+     "grace_period_seconds",
+-    300};
++    5};
+ 
+ // Enables quick intensive throttling for loaded background pages.
+ BASE_FEATURE(kQuickIntensiveTimerThrottlingAfterLoading,
+-- 
+2.45.0

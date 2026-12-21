@@ -1,0 +1,275 @@
+"""FastChrome CLI: launch, install native macOS app, diagnose environment, or run benchmarks."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import platform
+import shutil
+import signal
+import socket
+import stat
+import subprocess
+import sys
+from dataclasses import replace
+from pathlib import Path
+
+from .governor import MemoryGovernor, stage_extension_for_profile
+from .memory import measure_process_tree
+from .profiles import (
+    PROFILES,
+    build_chromium_flags,
+    find_chrome_binary,
+    find_chromium_binary,
+    seed_profile_preferences,
+)
+
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+EXTENSION_DIR = REPO_ROOT / "extension"
+
+
+def _pick_free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+def cmd_launch(args: argparse.Namespace) -> int:
+    base_profile = PROFILES[args.profile]
+    profile = replace(
+        base_profile,
+        renderer_process_limit=args.renderer_limit or base_profile.renderer_process_limit,
+        hot_tab_limit=args.hot_tabs or base_profile.hot_tab_limit,
+        idle_discard_seconds=args.idle_sec or base_profile.idle_discard_seconds,
+        ram_budget_mb=args.ram_limit or base_profile.ram_budget_mb,
+        enable_turbo_blocker=not args.no_blocker,
+        strict_site_isolation=bool(args.strict_isolation),
+    )
+
+    chromium_bin = find_chromium_binary(args.binary)
+    if args.profile_dir:
+        user_data_dir = os.path.abspath(os.path.expanduser(args.profile_dir))
+    else:
+        user_data_dir = os.path.expanduser(f"~/.fastchrome/profiles/{profile.name}")
+    os.makedirs(user_data_dir, exist_ok=True)
+    seed_profile_preferences(user_data_dir, profile)
+
+    staged_ext: Path | None = None
+    if not args.no_extension and EXTENSION_DIR.is_dir():
+        staged_ext = stage_extension_for_profile(EXTENSION_DIR, profile)
+
+    cdp_port = args.cdp_port or _pick_free_port()
+    flags = build_chromium_flags(
+        profile=profile,
+        user_data_dir=user_data_dir,
+        cdp_port=cdp_port,
+        extension_dir=str(staged_ext) if staged_ext else None,
+        enable_extension_cdp=True,
+    )
+    cmd = [chromium_bin, *flags, *args.urls]
+
+    if not args.quiet:
+        print(f"⚡ Launching FastChrome ({profile.name} profile)")
+        print(f"   Engine:          {chromium_bin}")
+        print(f"   Profile dir:     {user_data_dir}")
+        print(f"   Renderer cap:    {profile.renderer_process_limit} processes")
+        print(f"   Hot tab cap:     {profile.hot_tab_limit} tabs (idle hibernate: {profile.idle_discard_seconds}s)")
+        print(f"   RAM budget:      {profile.ram_budget_mb} MB (OOM Shield active)")
+        print(f"   Turbo Blocker:   {'ON (native C++ DNR)' if profile.enable_turbo_blocker else 'OFF'}")
+        print(f"   CDP endpoint:    http://127.0.0.1:{cdp_port}")
+
+    proc = subprocess.Popen(
+        cmd,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+    governor: MemoryGovernor | None = None
+    if not args.no_governor:
+        governor = MemoryGovernor(
+            root_pid=proc.pid,
+            cdp_port=cdp_port,
+            user_data_dir=user_data_dir,
+            profile=profile,
+            poll_interval_sec=args.poll_sec,
+            quiet=args.quiet,
+            extension_dir=str(staged_ext) if staged_ext else None,
+        )
+        try:
+            ver = governor.attach_and_bootstrap(timeout=15.0)
+            if not args.quiet:
+                print(f"   Browser:         {ver.get('Browser', 'Chromium')}")
+                print(
+                    f"   Turbo Engine:    {'MV3 native chrome.tabs.discard + DNR' if governor.stats.extension_loaded else 'CDP freeze/GC mode'}"
+                )
+            governor.start()
+        except Exception as exc:
+            print(f"   [warn] Governor could not attach to CDP: {exc}", file=sys.stderr)
+
+    def _shutdown(_sig: int, _frame: object) -> None:
+        if governor:
+            governor.stop()
+        if proc.poll() is None:
+            proc.terminate()
+
+    signal.signal(signal.SIGINT, _shutdown)
+    signal.signal(signal.SIGTERM, _shutdown)
+
+    try:
+        rc = proc.wait()
+    finally:
+        if governor:
+            governor.stop()
+        if staged_ext and staged_ext.exists():
+            shutil.rmtree(staged_ext, ignore_errors=True)
+        if not args.quiet:
+            print("\nFastChrome exited cleanly.")
+    return rc
+
+
+def cmd_install_app(args: argparse.Namespace) -> int:
+    """Create a native macOS FastChrome.app bundle in ~/Applications (or custom dir)."""
+    if platform.system() != "Darwin":
+        print("install-app creates a macOS .app bundle. On Linux, run ./bin/fastchrome directly or add to PATH.")
+        return 1
+
+    target_dir = Path(os.path.expanduser(args.app_dir))
+    app_path = target_dir / "FastChrome.app"
+    macos_dir = app_path / "Contents" / "MacOS"
+    res_dir = app_path / "Contents" / "Resources"
+    macos_dir.mkdir(parents=True, exist_ok=True)
+    res_dir.mkdir(parents=True, exist_ok=True)
+
+    # Use our custom flaming FastChrome .icns icon (fall back to Chromium icon if absent)
+    custom_icns = REPO_ROOT / "assets" / "fastchrome.icns"
+    chromium_icns = Path("/Applications/Chromium.app/Contents/Resources/app.icns")
+    chosen_icns = custom_icns if custom_icns.is_file() else chromium_icns
+    icon_entry = ""
+    if chosen_icns.is_file():
+        shutil.copy2(chosen_icns, res_dir / "app.icns")
+        icon_entry = "  <key>CFBundleIconFile</key>\n  <string>app.icns</string>\n"
+
+    info_plist = f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key>
+  <string>FastChrome</string>
+  <key>CFBundleDisplayName</key>
+  <string>FastChrome</string>
+  <key>CFBundleIdentifier</key>
+  <string>dev.fastchrome.browser</string>
+  <key>CFBundleVersion</key>
+  <string>0.2.0</string>
+  <key>CFBundleShortVersionString</key>
+  <string>0.2.0</string>
+  <key>CFBundleExecutable</key>
+  <string>FastChrome</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+{icon_entry}  <key>LSMinimumSystemVersion</key>
+  <string>13.0</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+</dict>
+</plist>
+"""
+    (app_path / "Contents" / "Info.plist").write_text(info_plist, encoding="utf-8")
+
+    launcher_path = macos_dir / "FastChrome"
+    python_exec = sys.executable
+    cli_bin = REPO_ROOT / "bin" / "fastchrome"
+    launcher_script = f"""#!/bin/bash
+exec "{python_exec}" "{cli_bin}" launch --profile "{args.profile}" --quiet "$@"
+"""
+    launcher_path.write_text(launcher_script, encoding="utf-8")
+    launcher_path.chmod(launcher_path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+    print(f"⚡ Installed native macOS app: {app_path}")
+    print(f"   Default profile: {args.profile}")
+    print("   You can now launch FastChrome from Spotlight, Launchpad, or the Dock!")
+    return 0
+
+
+def cmd_doctor(_args: argparse.Namespace) -> int:
+    print("⚡ FastChrome Environment Doctor")
+    print("-" * 44)
+    try:
+        cbin = find_chromium_binary()
+        ver = subprocess.check_output([cbin, "--version"], text=True).strip()
+        print(f"  [OK] Open-source Chromium: {ver} ({cbin})")
+    except Exception as exc:
+        print(f"  [MISSING] Open-source Chromium: {exc}")
+
+    try:
+        gbin = find_chrome_binary()
+        gver = subprocess.check_output([gbin, "--version"], text=True).strip()
+        print(f"  [OK] Stock Google Chrome:  {gver} ({gbin})")
+    except Exception as exc:
+        print(f"  [WARN] Stock Google Chrome (for benchmarks): {exc}")
+
+    snap = measure_process_tree(os.getpid())
+    print(f"  [OK] Kernel memory probe:  self phys={snap.phys_mb:.1f} MB, rss={snap.rss_mb:.1f} MB")
+    print(f"  [OK] MV3 Turbo Engine:     {EXTENSION_DIR} ({'found' if EXTENSION_DIR.is_dir() else 'missing'})")
+    return 0
+
+
+def cmd_bench(args: argparse.Namespace) -> int:
+    bench_script = REPO_ROOT / "benchmarks" / "bench.py"
+    cmd = [sys.executable, str(bench_script), "--tabs", args.tabs, "--settle", str(args.settle)]
+    if args.windowed:
+        cmd.append("--windowed")
+    return subprocess.call(cmd)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="fastchrome",
+        description="⚡ FastChrome — ultra-fast, infinite-tab, memory-efficient open-source Chromium",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_launch = sub.add_parser("launch", help="Launch FastChrome browser with active O(1) memory governor")
+    p_launch.add_argument("--profile", choices=list(PROFILES), default="turbo")
+    p_launch.add_argument("--binary", help="Path to Chromium binary")
+    p_launch.add_argument("--profile-dir", help="Persistent user-data-dir path")
+    p_launch.add_argument("--renderer-limit", type=int, help="Override max renderer processes")
+    p_launch.add_argument("--hot-tabs", type=int, help="Override max hot tabs kept in RAM")
+    p_launch.add_argument("--idle-sec", type=int, help="Override idle tab hibernation timeout (s)")
+    p_launch.add_argument("--ram-limit", type=int, help="Override soft RAM ceiling in MB")
+    p_launch.add_argument("--no-blocker", action="store_true", help="Disable built-in C++ tracker/ad blocker")
+    p_launch.add_argument("--strict-isolation", action="store_true", help="Disable --process-per-site consolidation")
+    p_launch.add_argument("--cdp-port", type=int, help="Fixed localhost CDP port")
+    p_launch.add_argument("--poll-sec", type=float, default=3.0, help="Governor poll interval (s)")
+    p_launch.add_argument("--no-governor", action="store_true", help="Launch flags only, without CDP daemon")
+    p_launch.add_argument("--no-extension", action="store_true", help="Do not load FastChrome MV3 engine")
+    p_launch.add_argument("--quiet", action="store_true", help="Suppress live RAM status bar")
+    p_launch.add_argument("urls", nargs="*", help="Optional URLs to open on launch")
+    p_launch.set_defaults(func=cmd_launch)
+
+    p_app = sub.add_parser("install-app", help="Install native macOS FastChrome.app into ~/Applications")
+    p_app.add_argument("--app-dir", default="~/Applications", help="Destination Applications directory")
+    p_app.add_argument("--profile", choices=list(PROFILES), default="turbo")
+    p_app.set_defaults(func=cmd_install_app)
+
+    p_bench = sub.add_parser("bench", help="Run head-to-head Chrome vs. FastChrome benchmarks")
+    p_bench.add_argument("--tabs", default="10,25,50,100", help="Comma-separated tab counts")
+    p_bench.add_argument("--settle", type=float, default=6.0, help="Settle seconds per tab tier")
+    p_bench.add_argument("--windowed", action="store_true", help="Run with visible windows")
+    p_bench.set_defaults(func=cmd_bench)
+
+    p_doc = sub.add_parser("doctor", help="Verify Chromium, Chrome, and kernel memory instrumentation")
+    p_doc.set_defaults(func=cmd_doctor)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    return int(args.func(args))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

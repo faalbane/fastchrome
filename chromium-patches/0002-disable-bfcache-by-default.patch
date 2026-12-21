@@ -1,0 +1,23 @@
+From: Slimium Project <slimium@users.noreply.github.com>
+Subject: [PATCH 2/4] Disable BackForwardCache by default to stop retaining navigated-away DOM/JS heaps
+
+BackForwardCache keeps entire DOM trees, decoded bitmaps, and V8 heaps of
+previously visited pages resident in renderer memory per tab. Disabling it
+cuts multi-tab session memory growth significantly with minimal UX cost on
+modern fast connections and local caches.
+---
+ content/public/common/content_features.cc | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/content/public/common/content_features.cc b/content/public/common/content_features.cc
+--- a/content/public/common/content_features.cc
++++ b/content/public/common/content_features.cc
+@@ -145,7 +145,7 @@ BASE_FEATURE(kBackForwardCache,
+              "BackForwardCache",
+-             base::FEATURE_ENABLED_BY_DEFAULT);
++             base::FEATURE_DISABLED_BY_DEFAULT);
+ 
+ // Controls whether BackForwardCache caches pages with Cache-Control: no-store.
+ BASE_FEATURE(kBackForwardCacheNoStore,
+-- 
+2.45.0

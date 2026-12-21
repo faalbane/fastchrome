@@ -1,0 +1,47 @@
+# FastChrome Chromium GN Build Arguments (macOS Apple Silicon / arm64)
+# Max single-thread + GPU throughput (ThinLTO + PGO + -O3) with zero Google bloat.
+
+is_official_build = true
+is_debug = false
+symbol_level = 0
+blink_symbol_level = 0
+v8_symbol_level = 0
+enable_nacl = false
+
+# Target Apple Silicon (arm64) with ThinLTO & Profile-Guided Optimization
+target_cpu = "arm64"
+use_thin_lto = true
+thin_lto_enable_optimizations = true
+chrome_pgo_phase = 2
+
+# Strip Google proprietary services, telemetry, and background updaters
+is_chrome_branded = false
+google_api_key = ""
+google_default_client_id = ""
+google_default_client_secret = ""
+enable_reporting = false
+safe_browsing_mode = 0
+enable_widevine = false
+enable_remoting = false
+enable_media_remoting = false
+enable_hangout_services_extension = false
+enable_background_mode = false
+enable_click_to_call = false
+enable_reading_list = false
+build_with_tflite_lib = false
+build_with_internal_optimization_guide = false
+
+# Memory & allocator tuning
+use_partition_alloc = true
+use_partition_alloc_as_malloc = true
+enable_backup_ref_ptr_support = true
+enable_dangling_raw_ptr_checks = false
+v8_enable_lazy_source_positions = true
+v8_enable_sparkplug = true
+v8_enable_maglev = true
+
+proprietary_codecs = false
+ffmpeg_branding = "Chromium"
+enable_vr = false
+enable_pdf = true
+enable_print_preview = true

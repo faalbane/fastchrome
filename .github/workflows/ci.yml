@@ -1,0 +1,22 @@
+name: FastChrome CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Syntax & unit checks
+        run: |
+          python3 -m py_compile fastchrome/*.py benchmarks/*.py bin/fastchrome
+          python3 -m unittest discover -s tests -v
+      - name: Validate MV3 extension manifest & DNR rules
+        run: |
+          python3 -c "import json; m=json.load(open('extension/manifest.json')); r=json.load(open('extension/turbo_rules.json')); assert m['manifest_version']==3 and len(r)>=20"

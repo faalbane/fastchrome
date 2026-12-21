@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "FastChrome Turbo Engine",
+  "version": "0.2.0",
+  "description": "O(1) infinite-tab native hibernation + zero-overhead C++ tracker/ad-tech blocker for FastChrome.",
+  "permissions": ["tabs", "alarms", "storage", "declarativeNetRequest"],
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "turbo_blocker",
+        "enabled": true,
+        "path": "turbo_rules.json"
+      }
+    ]
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "FastChrome Turbo Engine",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  }
+}
