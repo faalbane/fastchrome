@@ -35,7 +35,12 @@ trap 'rm -rf "$staging"' EXIT
 mv dist/FastChrome.app "$staging/"
 ln -s /Applications "$staging/Applications"
 rm -f "$dmg"
-hdiutil create -volname FastChrome -srcfolder "$staging" -fs APFS -format ULMO "$dmg"
+# macOS sometimes still holds the disk image and says "Resource busy". Waiting a moment is enough.
+for try in 1 2 3 4 5; do
+  hdiutil create -ov -volname FastChrome -srcfolder "$staging" -fs APFS -format ULMO "$dmg" && break
+  [[ $try -lt 5 ]] || exit 1
+  sleep 5
+done
 
 if [[ "$identity" != "-" ]]; then
   codesign --sign "$identity" --timestamp "$dmg"
