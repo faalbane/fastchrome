@@ -17,7 +17,7 @@ cask "fastchrome" do
   end
 
   depends_on arch: :arm64
-  depends_on macos: ">= :ventura"
+  depends_on macos: :ventura
 
   app "FastChrome.app"
   binary "#{appdir}/FastChrome.app/Contents/MacOS/FastChrome", target: "fastchrome"
