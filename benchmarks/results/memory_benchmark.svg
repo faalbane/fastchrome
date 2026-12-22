@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 420" role="img" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" aria-labelledby="t">
-<title id="t">Memory used against number of open tabs: Google Chrome 726 MB at 10, 1201 MB at 25, 2067 MB at 50, 3991 MB at 100; FastChrome 451 MB at 10, 439 MB at 25, 458 MB at 50, 500 MB at 100</title>
+<title id="t">Memory used against number of open tabs: Google Chrome 273 MB at 1, 618 MB at 10, 1142 MB at 25, 2048 MB at 50, 3850 MB at 100; FastChrome 216 MB at 1, 357 MB at 10, 370 MB at 25, 385 MB at 50, 403 MB at 100</title>
 <rect width="860" height="420" rx="10" fill="#191919"/>
 <text x="24.0" y="34.0" font-size="18" fill="#efefef" text-anchor="start" font-weight="600">Memory used as tabs pile up</text>
 <text x="24.0" y="56.0" font-size="12" fill="#9c9c9c" text-anchor="start" font-weight="400">Whole browser, MB. Chrome keeps every tab loaded; FastChrome unloads old ones. Apple M4, 24 GB, macOS 26.2</text>
@@ -13,22 +13,25 @@
 <text x="62.0" y="159.0" font-size="12" fill="#9c9c9c" text-anchor="end" font-weight="400">3,000</text>
 <line x1="72" x2="690" y1="84.0" y2="84.0" stroke="#303030"/>
 <text x="62.0" y="88.0" font-size="12" fill="#9c9c9c" text-anchor="end" font-weight="400">4,000</text>
+<text x="78.2" y="390.0" font-size="12" fill="#9c9c9c" text-anchor="middle" font-weight="400">1 tab</text>
 <text x="133.8" y="390.0" font-size="12" fill="#9c9c9c" text-anchor="middle" font-weight="400">10 tabs</text>
 <text x="226.5" y="390.0" font-size="12" fill="#9c9c9c" text-anchor="middle" font-weight="400">25 tabs</text>
 <text x="381.0" y="390.0" font-size="12" fill="#9c9c9c" text-anchor="middle" font-weight="400">50 tabs</text>
 <text x="690.0" y="390.0" font-size="12" fill="#9c9c9c" text-anchor="middle" font-weight="400">100 tabs</text>
-<polyline points="133.8,316.5 226.5,282.7 381.0,221.2 690.0,84.6" fill="none" stroke="#338ced" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<circle cx="133.8" cy="316.5" r="5" fill="#338ced" stroke="#191919" stroke-width="2"/>
-<circle cx="226.5" cy="282.7" r="5" fill="#338ced" stroke="#191919" stroke-width="2"/>
-<circle cx="381.0" cy="221.2" r="5" fill="#338ced" stroke="#191919" stroke-width="2"/>
-<circle cx="690.0" cy="84.6" r="5" fill="#338ced" stroke="#191919" stroke-width="2"/>
-<text x="704.0" y="82.6" font-size="13" fill="#efefef" text-anchor="start" font-weight="600">Google Chrome</text>
-<text x="704.0" y="99.6" font-size="13" fill="#efefef" text-anchor="start" font-weight="400">3,991 MB</text>
-<polyline points="133.8,336.0 226.5,336.8 381.0,335.5 690.0,332.5" fill="none" stroke="#e76624" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<circle cx="133.8" cy="336.0" r="5" fill="#e76624" stroke="#191919" stroke-width="2"/>
-<circle cx="226.5" cy="336.8" r="5" fill="#e76624" stroke="#191919" stroke-width="2"/>
-<circle cx="381.0" cy="335.5" r="5" fill="#e76624" stroke="#191919" stroke-width="2"/>
-<circle cx="690.0" cy="332.5" r="5" fill="#e76624" stroke="#191919" stroke-width="2"/>
-<text x="704.0" y="330.5" font-size="13" fill="#efefef" text-anchor="start" font-weight="600">FastChrome</text>
-<text x="704.0" y="347.5" font-size="13" fill="#efefef" text-anchor="start" font-weight="400">500 MB</text>
+<polyline points="78.2,348.6 133.8,324.1 226.5,286.9 381.0,222.6 690.0,94.6" fill="none" stroke="#338ced" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="78.2" cy="348.6" r="5" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="133.8" cy="324.1" r="5" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="226.5" cy="286.9" r="5" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="381.0" cy="222.6" r="5" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="690.0" cy="94.6" r="5" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<text x="704.0" y="92.6" font-size="13" fill="#efefef" text-anchor="start" font-weight="600">Google Chrome</text>
+<text x="704.0" y="109.6" font-size="13" fill="#efefef" text-anchor="start" font-weight="400">3,850 MB</text>
+<polyline points="78.2,352.7 133.8,342.7 226.5,341.7 381.0,340.7 690.0,339.4" fill="none" stroke="#e76624" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="78.2" cy="352.7" r="5" fill="#e76624" stroke="#191919" stroke-width="2"/>
+<circle cx="133.8" cy="342.7" r="5" fill="#e76624" stroke="#191919" stroke-width="2"/>
+<circle cx="226.5" cy="341.7" r="5" fill="#e76624" stroke="#191919" stroke-width="2"/>
+<circle cx="381.0" cy="340.7" r="5" fill="#e76624" stroke="#191919" stroke-width="2"/>
+<circle cx="690.0" cy="339.4" r="5" fill="#e76624" stroke="#191919" stroke-width="2"/>
+<text x="704.0" y="337.4" font-size="13" fill="#efefef" text-anchor="start" font-weight="600">FastChrome</text>
+<text x="704.0" y="354.4" font-size="13" fill="#efefef" text-anchor="start" font-weight="400">403 MB</text>
 </svg>

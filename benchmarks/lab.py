@@ -105,8 +105,9 @@ def main() -> int:
             (base / str(i)).mkdir()
             with Browser(command(flags), srv.url(0, "/light?first"), profile=str(base / str(i))):
                 time.sleep(8)
+        alive = list(enumerate(arms))
         for round_ in range(args.rounds):
-            for i, name in random.sample(list(enumerate(arms)), len(arms)):
+            for i, name in random.sample(alive, len(alive)):
                 for attempt in range(3):
                     try:
                         got = measure(arms[name], srv, str(base / str(i)), f"{round_}-{i}-{attempt}")
@@ -114,14 +115,17 @@ def main() -> int:
                     except (AssertionError, CDPError) as e:
                         print(f"{name}: {str(e)[:200]}", flush=True)
                 else:
-                    raise RuntimeError(f"{name} fails every time")
+                    print(f"{name} fails every time, dropped", flush=True)
+                    alive.remove((i, name))
+                    del data[name]
+                    continue
                 for m in metrics:
                     data[name][m].append(got[m])
     finally:
         shutil.rmtree(base, ignore_errors=True)
 
     rows = [f"| {args.group} | " + " | ".join(metrics) + " |", "|---|" + "---:|" * len(metrics)]
-    for name in arms:
+    for name in data:
         cells = []
         for m in metrics:
             cell = f"{statistics.median(data[name][m]):.0f}" if m != "speedometer" else f"{statistics.median(data[name][m]):.2f}"

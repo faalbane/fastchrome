@@ -45,7 +45,7 @@ def memory_chart(results: dict[str, Any]) -> str:
         parts.append(f'<line x1="{LEFT}" x2="{WIDTH - RIGHT}" y1="{y(mb):.1f}" y2="{y(mb):.1f}" stroke="{GRID}"/>')
         parts.append(text(LEFT - 10, y(mb) + 4, f"{mb:,}", anchor="end"))
     for n in tabs:
-        parts.append(text(x(n), HEIGHT - BOTTOM + 22, f"{n} tabs", anchor="middle"))
+        parts.append(text(x(n), HEIGHT - BOTTOM + 22, f"{n} tab{'s' * (n > 1)}", anchor="middle"))
     for name, line in data.items():
         color = SERIES[name]
         points = " ".join(f"{x(n):.1f},{y(line[n]):.1f}" for n in tabs)

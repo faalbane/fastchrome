@@ -139,7 +139,7 @@ def measure_wake(srv: WorkloadServer, samples: int) -> dict[str, Any]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--only", choices=["speed", "memory", "wake"])
-    ap.add_argument("--tabs", default="10,25,50,100")
+    ap.add_argument("--tabs", default="1,10,25,50,100")
     ap.add_argument("--rounds", type=int, default=15, help="speed runs per browser")
     args = ap.parse_args()
 
@@ -159,8 +159,10 @@ def main() -> int:
         if args.only in (None, "memory"):
             counts = [int(n) for n in args.tabs.split(",")]
             with ThreadPoolExecutor(2) as pool:  # memory does not depend on how busy the machine is
-                runs = pool.map(lambda command: measure_memory(command, srv, counts), commands.values())
-                results["memory_mb"] = dict(zip(commands, runs))
+                order = sorted(commands, key=lambda name: list(commands).index(name) % 2)  # a big one next to a small one
+                runs = pool.map(lambda name: measure_memory(commands[name], srv, counts), order)
+                found = dict(zip(order, runs))
+                results["memory_mb"] = {name: found[name] for name in commands}
 
     out_dir.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(results, indent=2) + "\n")
