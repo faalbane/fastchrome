@@ -14,7 +14,7 @@ import json
 import os
 import platform
 import re
-import socketserver
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -26,6 +26,7 @@ from typing import Any
 from benchmarks.browser import CHROMIUM, FASTCHROME, REPO_ROOT, Browser, fastchrome_command, wait_for
 from benchmarks.cdp import CDPClient, CDPError, wait_for_cdp
 from benchmarks.memory import measure_process_tree
+from benchmarks.workload_server import QuietHTTPServer
 
 ENGINE_URL = "chrome-extension://oedomjkkbomffeiibpkncbdoajcjijpg/"
 READY = CHROMIUM is not None and FASTCHROME.is_file()
@@ -42,6 +43,7 @@ PAGES = {
                     "d.addEventListener('input', () => { text += d.value; d.value = '' })</script>",
     "/watching": "<canvas id=c></canvas><video id=v muted autoplay></video>"
                  "<script>c.getContext('2d'); onload = () => { v.srcObject = c.captureStream() }</script>",
+    "/chatty": "<iframe id=f></iframe><script>setInterval(() => { f.src = '/plain?' + Date.now() }, 400)</script>",
     "/plain": "<title>plain</title><p>plain page</p>",
     # What React does to every controlled input: mirror `value` into `defaultValue` on each keystroke.
     "/react-form": (
@@ -76,24 +78,20 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
-class _Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
-    daemon_threads = True
-
-
 class Product(Browser):
     """FastChrome on a fresh profile, plus a local website to visit."""
 
     # By default nothing sleeps on its own, so only a test's own sweeps discard anything.
     def __init__(self, idle_sec: int = 3600, hot_tabs: int = 4, extra: list[str] | None = None,
-                 env: dict[str, str] | None = None) -> None:
-        self.srv = _Server(("127.0.0.1", 0), _Handler)
+                 env: dict[str, str] | None = None, profile: str | None = None) -> None:
+        self.srv = QuietHTTPServer(("127.0.0.1", 0), _Handler)
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.base = f"http://localhost:{self.srv.server_address[1]}"
         self.sessions: dict[str, str] = {}
         limits = ["--idle-sec", str(idle_sec), "--hot-tabs", str(hot_tabs), "--ram-limit", "1000000"]
         super().__init__(
             fastchrome_command(*limits, "--use-fake-device-for-media-stream", "--use-mock-keychain", *(extra or [])),
-            env=env,
+            env=env, profile=profile,
         )
         self.engine("1")
 
@@ -107,7 +105,7 @@ class Product(Browser):
 
         def worker() -> str | None:
             for t in self.targets("service_worker"):
-                if t["url"] == ENGINE_URL + "background.js":
+                if t["url"].startswith(ENGINE_URL + "background"):
                     with_session = self.attach(t["targetId"])
                     try:
                         if self.js(with_session, "typeof sweepTabs") == "function":
@@ -268,8 +266,21 @@ class TestWhichTabsSleep(unittest.TestCase):
         self.addCleanup(b.close)
         for i in range(8):
             b.open(f"/plain?{i}")
-        b.sweep_later(20)
+        b.sweep_later(150)
         # Four awake including the one on screen. about:blank is not a web page, so it doesn't count.
+        self.assertEqual(b.asleep(), [f"/plain?{i}" for i in range(4)])
+
+    def test_going_back_and_forth_between_tabs_never_wakes_one(self) -> None:
+        b = Product(hot_tabs=4)
+        self.addCleanup(b.close)
+        for i in range(12):
+            b.open(f"/plain?{i}")
+        b.sweep_later(60)
+        self.assertEqual(b.asleep(), [])
+        # But a pile of new tabs does not stay awake: three times the limit is enough.
+        for i in range(12, 16):
+            b.open(f"/plain?{i}")
+        b.sweep_later(60)
         self.assertEqual(b.asleep(), [f"/plain?{i}" for i in range(4)])
 
     def test_tabs_that_never_sleep_do_not_use_up_the_limit(self) -> None:
@@ -280,10 +291,10 @@ class TestWhichTabsSleep(unittest.TestCase):
         b.engine("chrome.tabs.query({}).then(ts => Promise.all(ts.filter(t => t.url.includes('pinned')).map(t => chrome.tabs.update(t.id, {pinned: true}))))")
         for i in range(10):
             b.open(f"/plain?{i}")
-        b.sweep_later(20)
+        b.sweep_later(150)
         self.assertEqual(b.asleep(), [f"/plain?{i}" for i in range(6)])
         # The four left awake are within the limit, so another sweep changes nothing.
-        b.sweep_later(20)
+        b.sweep_later(150)
         self.assertEqual(len(b.asleep()), 6)
 
     def test_order_survives_an_engine_restart(self) -> None:
@@ -296,9 +307,17 @@ class TestWhichTabsSleep(unittest.TestCase):
         b.restart_engine()
         b.open("/plain?a")
         b.open("/plain?b")
-        b.sweep_later(20)
+        b.sweep_later(150)
         self.assertIn("/plain?middle", b.asleep())
         self.assertNotIn("/plain?oldest", b.asleep())
+
+    def test_a_page_that_keeps_refreshing_a_frame_changes_nothing(self) -> None:
+        """Such a page must neither hold up the other tabs' sleep nor stay awake itself."""
+        b = Product(hot_tabs=1, idle_sec=5)
+        self.addCleanup(b.close)
+        for path in ("/chatty?behind", "/plain", "/chatty?front"):
+            b.open(path)
+        wait_for(lambda: b.asleep() == ["/chatty?behind", "/plain"], "both tabs to sleep", 25, gap=1)
 
     def test_leaving_a_tab_starts_its_clock(self) -> None:
         """Reading a page for longer than the idle limit must not make it sleep the moment you leave."""
@@ -309,6 +328,45 @@ class TestWhichTabsSleep(unittest.TestCase):
         b.open("/plain?next")
         time.sleep(2.5)  # the engine sweeps about a second after a switch
         self.assertEqual(b.asleep(), [])
+
+
+@needs_browser
+class TestSpeed(unittest.TestCase):
+    def setUp(self) -> None:
+        self.b = Product()
+        self.addCleanup(self.b.close)
+
+    def test_the_engine_sets_no_alarm_when_nothing_can_sleep(self) -> None:
+        def alarm() -> Any:
+            return self.b.engine("chrome.alarms.get('fastchrome-sweep')")
+
+        self.b.engine("sweepTabs()")
+        self.assertIsNone(alarm())
+        self.b.open("/plain")
+        self.b.open("/plain?front")
+        self.b.engine("sweepTabs()")
+        due = alarm()["scheduledTime"] / 1000 - time.time()
+        self.assertTrue(25 < due <= 180, due)
+        self.b.sweep_an_hour_later()
+        self.assertEqual(self.b.asleep(), ["/plain"])
+        self.assertIsNone(alarm())
+
+    def test_going_back_three_pages_loads_none_of_them_again(self) -> None:
+        s = self.b.session(self.b.open("/plain?0"))
+        for i in range(1, 4):
+            self.b.js(s, f"window.mark = {i - 1}; location.href = '/plain?{i}'")
+            self.b.until(s, f"location.search === '?{i}' && document.readyState === 'complete'")
+            time.sleep(0.3)
+        for i in (2, 1, 0):
+            self.b.js(s, "history.back()")
+            self.b.until(s, f"location.search === '?{i}' && document.readyState === 'complete'")
+            self.assertEqual(self.b.js(s, "window.mark"), i, "the page was loaded again")
+
+    def test_no_hidden_pages(self) -> None:
+        time.sleep(1)
+        infos = self.b.cdp.call("Target.getTargets")["targetInfos"]
+        urls = {t["url"] for t in infos if not t["url"].startswith(ENGINE_URL)}
+        self.assertLessEqual(urls, {"about:blank", "chrome://newtab/", "chrome://new-tab-page-third-party/"})
 
 
 @needs_browser
@@ -428,10 +486,32 @@ class TestLauncher(unittest.TestCase):
 
 @needs_browser
 class TestUpdateNotice(unittest.TestCase):
+    def test_an_update_replaces_the_running_engine(self) -> None:
+        """Chromium prefers the background script it already knows, even if the file has changed."""
+        old = (REPO_ROOT / "extension/background.js").read_text() + "\nself.OLD = true;\n"
+        manifest = json.loads((REPO_ROOT / "extension/manifest.json").read_text())
+        for version, worker in (("0.6.0", "background.js"), ("0.6.0.1", "background-0123456789abcdef.js")):
+            with self.subTest(worker), tempfile.TemporaryDirectory(prefix="fastchrome-run-", ignore_cleanup_errors=True) as tmp:
+                engine = Path(tmp) / "FastChromeEngine"
+                shutil.copytree(REPO_ROOT / "extension", engine)
+                (engine / "background.js").rename(engine / worker)
+                (engine / worker).write_text(old)
+                (engine / "manifest.json").write_text(json.dumps(
+                    {**manifest, "version": version, "background": {"service_worker": worker}}))
+                with Browser([CHROMIUM, f"--load-extension={engine}", "--use-mock-keychain"], profile=tmp) as before:
+                    wait_for(lambda: before.targets("service_worker"), "the old engine", 20)
+                    time.sleep(3)  # Chromium writes down which script it has
+                b = Product(profile=tmp)
+                try:
+                    self.assertEqual(b.engine("typeof OLD"), "undefined")
+                    self.assertEqual([p.name for p in engine.glob("background*")], [b.engine("location.pathname").strip("/")])
+                finally:
+                    b.close()
+
     def test_shows_newer_releases_only(self) -> None:
         b = Product()
         self.addCleanup(b.close)
-        current = b.engine("chrome.runtime.getManifest().version")
+        current = b.engine("ownVersion()")
         self.assertEqual(current, re.findall(r'^version = "(.+)"', (REPO_ROOT / "Cargo.toml").read_text(), re.M)[0])
         for latest, expected in [("0.10.0", "0.10.0"), ("99.0", "99.0"), (current, None), ("0.5.9", None)]:
             shown = b.engine(f"chrome.storage.local.set({{latestVersion: {json.dumps(latest)}}}).then(availableUpdate)")

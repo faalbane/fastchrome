@@ -18,7 +18,7 @@ new tabs and Back used 4 rounds, with five tabs open.
 
 | Change | Result | Decision |
 |---|---|---|
-| Back/forward cache of 1 page per tab (Chromium: 6) | Back takes 24 ms, against 53 ms with none. 44 MB for the page it keeps | **Kept** |
+| Back/forward cache of 3 pages per tab (Chromium: 6) | Three times Back takes 12 ms each. With 1 page, the second and third took 85 ms. The two extra pages cost 13 MB for articles and 88 MB for heavy web apps, and only in tabs that are awake | **Kept** |
 | No spare renderer process | Saves 14 MB. New tabs 24 ms slower, Back 40 ms slower | Removed |
 | `--renderer-process-limit=4` | Same cost as no spare renderer: it stops Chromium from keeping one | Removed |
 | `EnableDrDc` | No faster at anything | Removed |
@@ -28,11 +28,81 @@ new tabs and Back used 4 rounds, with five tabs open.
 
 No flag made startup, DOM, JavaScript or canvas measurably faster than Chromium's defaults.
 
-What we add does cost something at launch: about 55 ms on a profile that has been used before (40
-rounds, 95% interval 8 to 116 ms). That is Chromium starting our extension; without it there is no
-measurable difference. Making the theme's images smaller did not help.
+What we add did cost something at launch in 0.6: about 55 ms on a profile that has been used before
+(40 rounds, 95% interval 8 to 116 ms). That is Chromium starting our extension; without it there was no
+measurable difference.
 
-Others needed no measurement:
+## Memory with one page open
+
+An almost empty browser is mostly overhead, so this is where a browser's own memory shows. Measured
+45 seconds after opening one simple page on the same M4: FastChrome 0.6 took 178 MB, Chrome 159 MB and
+plain Chromium 138 to 140 MB. FastChrome now takes 125 MB. What went:
+
+| Removed | Saved |
+|---|---:|
+| Wide theme pictures. Chromium keeps several decoded copies of the window frame, so a 1920 px wide one costs 18 MB. Narrow tiles look the same | 22 MB |
+| A hidden web page that draws the address bar's suggestions (`WebUIOmniboxPopup`). The built-in list does the same job | 16 MB |
+| Our extension waking every 30 seconds. Chromium keeps an extension's process for 30 seconds after each event, so it never went away. It now sets one alarm for when the next tab is due, and none if no tab can sleep | 15 MB |
+| The "Gemini in Chrome" helper extension, which cannot work in this engine because its addresses are blanked out | 14 MB, for the first 30 seconds |
+
+The spare renderer process (12 MB) stays, because it makes new tabs faster.
+
+## Loading before you ask
+
+**Kept: Chromium's own prerendering** (`Prerender2`), which 0.6 had turned off. When you type the
+address of a site you visit often, Chromium loads it while you are still typing. On the comparison
+machines that took such a page from 292 ms to 51 ms after Return. Chrome does the same.
+
+**Tried and dropped: fetching links when the mouse button goes down**, 90 ms before it comes up. It
+halved the time a click takes, from 217 ms to 110 ms. But a page's script often steps in on the click
+itself, to ask "Delete this?" for example, and by then the link has already been fetched. In our tests
+that moved a WordPress post to the trash after the user had let go somewhere else, and counted a "like"
+twice. No list of addresses to skip is complete, so it is not worth the 100 ms.
+
+## What the blocker costs, and what it saves
+
+Chromium lets an extension block requests only through its main process. As soon as one holds that
+permission, every request of every page takes that detour, even with the blocker switched off. A page
+of 42 files with nothing to block took 270 to 280 ms in Chrome, plain Chromium and FastChrome without
+its extension, and 300 ms in FastChrome (M4, 10 to 12 rounds). Chromium's own switches for this
+(`OptimizeWebRequestProxy` and three related ones) made no difference.
+
+Real sites have plenty to block. Seven home pages, ten loads each, with and without our extension:
+
+| Finished loading | With | Without | 95% interval of the difference |
+|---|---:|---:|---|
+| BBC | 0.4 s | 2.0 s | 0.1 to 2.0 s sooner |
+| The Verge | 1.0 s | 2.5 s | 1.0 to 2.2 s sooner |
+| The Guardian | 0.7 s | 1.1 s | 0.0 to 0.6 s sooner |
+| NBC News | 3.0 s | 4.0 s | Not clear |
+| ESPN | 0.5 s | 0.7 s | Not clear |
+| GitHub | 0.5 s | 0.5 s | Not clear |
+| CNN | 2.6 s | 2.5 s | Not clear |
+
+The first content appeared equally soon either way, as far as this test can tell. So the blocker
+stays on. A filter that runs inside the page would avoid the detour; that is the next thing to try.
+
+## Switches Chrome turns on from a distance
+
+Google switches features on in Chrome remotely, and ungoogled-chromium removes that. So we tried the
+ones that promise speed or memory, grouped, with [`benchmarks/lab.py`](../benchmarks/lab.py) on
+GitHub's Macs: ten rounds, against FastChrome as it was and a control arm with no change at all.
+[`benchmarks/arms.json`](../benchmarks/arms.json) has the exact lists.
+
+| Group | Result | Decision |
+|---|---|---|
+| Startup: early disk cache and cookies, deferred history and spelling, asynchronous start | Launch no faster than the control | Not used |
+| Loading: early HTML, warm processes, new disk cache | No gain that held up. The new disk cache looked 40 ms faster alone, and did nothing together with the others | Not used |
+| Two spare renderers | No faster, 9 to 14 MB more | Not used |
+| V8's new memory reducer | 16 MB less four seconds after loading five tabs, but no less after 45 seconds | Not used |
+| PartitionAlloc and graphics memory switches | No difference | Not used |
+| No spare renderer, low-end device mode | 10 to 18 MB less, and slower tabs | Not used |
+| New V8 compilers (`turbolev`, `sparkplug_plus`) | Speedometer 3.1: 21.8 and 22.1, against 21.9 and 22.9 without | Not used |
+
+Moving the network, graphics or audio service into the browser process would save memory too. We
+don't: one crash or break-in there would then reach everything.
+
+## Flags that needed no measurement
 
 * **Already on by default on macOS:** `SkiaGraphite`, `BoostRenderProcessForLoading`,
   `PreconnectToSearch`, `HttpCacheNoVarySearch`, `AsyncDns`, `WebAssemblyTiering`,

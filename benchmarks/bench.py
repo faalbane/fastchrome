@@ -2,7 +2,7 @@
 """FastChrome against stock Google Chrome and plain Chromium, on identical local pages.
 
     cargo build --release
-    python3 benchmarks/bench.py            # everything, about 15 minutes
+    python3 benchmarks/bench.py            # everything, about half an hour
     python3 benchmarks/bench.py --only speed
 
 How it stays fair:
@@ -29,6 +29,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -39,7 +40,7 @@ from benchmarks.browser import CHROME, CHROMIUM, REPO_ROOT, Browser, fastchrome_
 from benchmarks.charts import memory_chart  # noqa: E402
 from benchmarks.workload_server import WorkloadServer  # noqa: E402
 
-SETTLE_SEC = 14  # FastChrome leaves tabs alone for their first 8 s
+SETTLE_SEC = 140  # FastChrome keeps up to twelve tabs awake for two minutes
 APP_READY = "window.__FASTCHROME_APP_READY === true"
 
 
@@ -108,7 +109,7 @@ def measure_wake(srv: WorkloadServer, samples: int) -> dict[str, Any]:
     asleep, awake = [], []
     with Browser(fastchrome_command("--hot-tabs", "50", "--idle-sec", "9999"), srv.url_for_tab(1)) as b:
         engine = b.attach(wait_for(
-            lambda: next((t["targetId"] for t in b.targets("service_worker") if t["url"].endswith("/background.js")
+            lambda: next((t["targetId"] for t in b.targets("service_worker") if "/background" in t["url"]
                           and b.js(b.attach(t["targetId"]), "typeof sweepTabs") == "function"), None), "the engine", 20))
         for i in range(2, 4):
             b.until(b.attach(b.new_tab(srv.url_for_tab(i))), APP_READY)
@@ -138,7 +139,7 @@ def measure_wake(srv: WorkloadServer, samples: int) -> dict[str, Any]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--only", choices=["speed", "memory", "wake"])
-    ap.add_argument("--tabs", default="10,25,50,100")
+    ap.add_argument("--tabs", default="1,10,25,50,100")
     ap.add_argument("--rounds", type=int, default=15, help="speed runs per browser")
     args = ap.parse_args()
 
@@ -157,7 +158,11 @@ def main() -> int:
             results["wake"] = measure_wake(srv, 15)
         if args.only in (None, "memory"):
             counts = [int(n) for n in args.tabs.split(",")]
-            results["memory_mb"] = {name: measure_memory(command, srv, counts) for name, command in commands.items()}
+            with ThreadPoolExecutor(2) as pool:  # memory does not depend on how busy the machine is
+                order = sorted(commands, key=lambda name: list(commands).index(name) % 2)  # a big one next to a small one
+                runs = pool.map(lambda name: measure_memory(commands[name], srv, counts), order)
+                found = dict(zip(order, runs))
+                results["memory_mb"] = {name: found[name] for name in commands}
 
     out_dir.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(results, indent=2) + "\n")

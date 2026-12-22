@@ -4,7 +4,7 @@
 
 # FastChrome
 
-**Chromium that puts unused tabs to sleep, so memory stays low however many you open.**
+**30 open tabs in 300 MB. The next best of the ten Mac browsers we tested needs 1,080 MB.**
 
 <a href="https://github.com/faalbane/fastchrome/releases/latest/download/FastChrome-arm64.dmg"><img src="assets/download.svg" alt="Download FastChrome for Mac" height="72" /></a>
 &nbsp;
@@ -17,12 +17,12 @@ Free and open source · [Homebrew and other ways to install](#install)
 ---
 
 <p align="center">
-  <img src="benchmarks/results/memory_benchmark.svg" alt="Memory by number of open tabs. At 100 tabs Google Chrome uses 3,991 MB and FastChrome 500 MB." width="760" />
+  <img src="benchmarks/results/memory_benchmark.svg" alt="Memory by number of open tabs. At 100 tabs Google Chrome uses 3,850 MB and FastChrome 403 MB." width="760" />
 </p>
 
 ## What you get
 
-- **Low memory at any number of tabs.** The tabs you used last stay awake. The rest sleep, and wake when you click them.
+- **Low memory at any number of tabs.** FastChrome is Chromium that puts unused tabs to sleep. The ones you used last stay awake. The rest wake when you click them.
 - **Sleep that doesn't lose your work.** FastChrome looks inside a tab before putting it to sleep, and leaves it alone if there is [something to lose](#which-tabs-sleep).
 - **A built-in blocker** for about 200 trackers and ad networks. It never blocks a site you visit yourself.
 - **Your things from Chrome.** Bring over bookmarks, history and logins from Chrome, Brave, Arc, Edge or Vivaldi with one click.
@@ -30,30 +30,48 @@ Free and open source · [Homebrew and other ways to install](#install)
 
 ## The numbers
 
-Measured on an Apple M4 with 24 GB on macOS 26.2 with Chrome 159.0.8154.108 and Chromium 159.0.8154.112, on 21 December 2026. Every tab is a different site with 900 elements, a canvas and about 6 MB of JavaScript data. Memory is what macOS counts for all of the browser's processes together, the same figure as Activity Monitor's Memory column.
+### Against other browsers
 
-| Open tabs | 10 | 25 | 50 | 100 |
-|---|---:|---:|---:|---:|
-| Google Chrome | 726 MB | 1,201 MB | 2,067 MB | 3,991 MB |
-| Chromium | 634 MB | 1,145 MB | 2,043 MB | 3,854 MB |
-| **FastChrome** | 451 MB | 439 MB | 458 MB | 500 MB |
-| **FastChrome** `ultra` | 373 MB | 359 MB | 375 MB | 381 MB |
+Ten browsers with their default settings, driven with real keystrokes and clicks on GitHub's Macs on 22 December 2026. Memory is with 30 tabs open, two and a half minutes after the last one opened.
+
+| | Memory, 30 tabs | Switch tabs | New tab and page | Go to a favourite site | Click a link | Load an article |
+|---|---:|---:|---:|---:|---:|---:|
+| **FastChrome** | **299 MB** | 30 ms | 265 ms | 51 ms | 257 ms | 852 ms |
+| Safari | 1,080 MB | 198 ms | 1,279 ms | 432 ms | 251 ms | 1,125 ms |
+| Edge | 1,281 MB | 32 ms | 250 ms | 58 ms | 269 ms | 746 ms |
+| Chrome | 1,349 MB | 35 ms | 428 ms | 53 ms | 247 ms | 762 ms |
+| Helium | 1,373 MB | 37 ms | 269 ms | 285 ms | 278 ms | 905 ms |
+| Brave | 1,374 MB | 92 ms | 282 ms | 278 ms | 275 ms | 768 ms |
+| Firefox | 1,962 MB | – | – | – | – | 1,156 ms |
+| Opera | 2,305 MB | 260 ms | 608 ms | 386 ms | 323 ms | 1,158 ms |
+| LibreWolf | 2,423 MB | 35 ms | 229 ms | – | 255 ms | 757 ms |
+| DuckDuckGo | 3,040 MB | 62 ms | 822 ms | 649 ms | 313 ms | 1,402 ms |
+
+- **Memory** is where FastChrome is far ahead, because it puts tabs to sleep after two minutes. Edge and others can do that too, but wait longer than this test. With one tab, FastChrome and Safari both use about 160 MB. Right after opening ten tabs, before any sleep, Safari uses less: 449 MB against 508.
+- **Going back to a sleeping tab** loads its page again. Here that took 0.2 to 0.3 s, against 0.1 to 0.2 s in Chrome and Safari, which still had it. On the internet it is as quick as your connection to that site.
+- **Speed:** no browser won everything. FastChrome is level with the quickest at switching tabs, clicking a link and going to a favourite site, and opens a page in a new tab sooner than Chrome.
+- **Loading a page** is where it is behind: Edge, LibreWolf, Chrome and Brave were 10 to 12% quicker. Part of that is our blocker, which looks at every request even on a page like this one with nothing to block. On pages full of trackers it pays off: with it the BBC's home page finished in 0.4 s instead of 2.0, The Verge in 1.0 s instead of 2.5 and The Guardian in 0.7 s instead of 1.1. Four other sites showed [no clear difference](docs/ENGINE.md#what-the-blocker-costs-and-what-it-saves).
+- **Launch** varied too much on these machines to rank. On an M4 Mac, launch to finished page took FastChrome 0.92 s, Chrome 0.96 s and plain Chromium 0.86 s.
+- **Speedometer 3.1** scores were level with Chrome, Edge, Brave and Helium. It is the same engine.
+
+These are virtual M1 Macs with 7 GB and no graphics chip, so the times are longer than on yours, and probably more so for some browsers than others. Firefox ignores keys until you accept its terms, which a test shouldn't do for you. LibreWolf suggests sites you have visited but doesn't fill in their address.
+
+### With more tabs
+
+An Apple M4 with 24 GB on macOS 26.2, Chrome 159.0.8154.108 and Chromium 159.0.8154.112, on 21 December 2026, read 2 minutes 20 seconds after the last tab opened.
+
+| Open tabs | 1 | 10 | 25 | 50 | 100 |
+|---|---:|---:|---:|---:|---:|
+| Google Chrome | 273 MB | 618 MB | 1,142 MB | 2,048 MB | 3,850 MB |
+| Chromium | 228 MB | 575 MB | 1,099 MB | 1,966 MB | 3,812 MB |
+| **FastChrome** | 216 MB | 357 MB | 370 MB | 385 MB | 403 MB |
+| **FastChrome** `ultra` | 211 MB | 225 MB | 234 MB | 247 MB | 266 MB |
 
 `ultra` keeps 2 tabs awake and the default keeps 4.
 
-**Is it faster?** Not at drawing a page. It is the same engine, and all three browsers took 77 ms for our test page. From launch to a finished page took FastChrome 0.9 s, Chrome 1.0 s and plain Chromium 0.7 s; loading our extension costs a little. A page heavy with trackers can finish much sooner, because they don't load. Other pages took about as long as in Chrome, or up to a tenth of a second longer. Clicking a sleeping tab loads its page again, so it is as quick as your connection to that site.
+In both memory tests every tab is a different site with 900 elements, a canvas and about 6 MB of JavaScript data. Memory is what macOS counts for all of the browser's processes together, the same figure as Activity Monitor's Memory column.
 
-Real websites, median of nine loads with the middle half of the results in brackets:
-
-| Finished loading | Google Chrome | FastChrome |
-|---|---:|---:|
-| The Verge | didn't finish in 25 s | 3.3 s (2.9 to 3.9) |
-| Wikipedia | 0.3 s (0.3 to 9.5) | 0.4 s (0.3 to 0.6) |
-| MDN | 0.2 s (0.2 to 0.3) | 0.3 s (0.2 to 0.3) |
-| Hacker News | 0.5 s (0.4 to 0.6) | 0.5 s (0.5 to 0.8) |
-| Memory with all four open | 1,586 MB | 943 MB |
-
-Every number here is in [`benchmarks/results`](benchmarks/results), and you can [run them yourself](#benchmarks). We also tested about 30 "make Chromium faster" flags and [removed nearly all of them](docs/ENGINE.md), because they did nothing or made things worse.
+Every number is in [`benchmarks/results`](benchmarks/results) or the [engine notes](docs/ENGINE.md), and you can [run the tests yourself](#benchmarks). We also tested about 30 "make Chromium faster" flags and [removed nearly all of them](docs/ENGINE.md), because they did nothing or made things worse.
 
 ## Install
 
@@ -79,7 +97,7 @@ FastChrome looks for a new version once a day and shows an arrow on its toolbar 
 
 ## Which tabs sleep
 
-By default the four tabs you used last stay awake. Others sleep once you have left them for ten minutes, or sooner when there are more than four. FastChrome also has a memory budget, an eighth of your Mac's memory. Above it, only the tabs you are looking at stay awake.
+By default the four tabs you used last stay awake until you have left them for ten minutes. Others sleep after two minutes, so going back and forth between a few tabs never makes you wait, and no more than twelve are awake at once. FastChrome also has a memory budget, an eighth of your Mac's memory. Above it, only the tabs you are looking at stay awake.
 
 These never sleep:
 
@@ -95,6 +113,7 @@ These never sleep:
 - **Importing** does not include saved passwords or extensions.
 - **No Google account:** no sync, and no Netflix or other sites that need Widevine.
 - **Privacy:** there is no telemetry. FastChrome asks GitHub once a day for the newest version number, which you can turn off. The address bar sends what you type to Google for suggestions, like Chrome. Another search engine in `chrome://settings/search` stops that.
+- **If you also use plain Chromium,** macOS may ask for your password when you first open the second of the two. They share one Keychain entry, which protects your cookies.
 - **Security updates** come from Chromium by way of ungoogled-chromium, so FastChrome gets them a few days after Chrome does.
 
 ## From the terminal
@@ -119,7 +138,9 @@ fastchrome import --list        # then: fastchrome import --browser chrome --fro
 cargo build --release && python3 benchmarks/bench.py
 ```
 
-This takes about fifteen minutes and needs Google Chrome and Chromium in Applications. The browsers take turns in random order, with a warm-up that isn't counted. `live_bench.py` loads real websites, and `ablate.py` tells you whether a Chromium flag is worth having.
+This takes about half an hour and needs Google Chrome and Chromium in Applications. The browsers take turns in random order, with a warm-up that isn't counted. `live_bench.py` loads real websites, and `ablate.py` tells you whether a Chromium flag is worth having.
+
+The comparison with other browsers is [`everyday.py`](benchmarks/everyday.py). It takes over the keyboard and mouse, so it runs on GitHub's Macs: fork this repository and start *Compare browsers* from the Actions tab.
 
 ## How it is built
 

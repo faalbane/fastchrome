@@ -1,6 +1,7 @@
 //! Prepares a profile directory and hands the process over to Chromium.
 
 use std::fs::{self, File};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::process::CommandExt;
@@ -17,22 +18,24 @@ use crate::{Result, host, import, lock, memory};
 struct Level {
     name: &'static str,
     hot_tabs: u64,
+    /// Tabs beyond `hot_tabs` sleep once they have been left for this long.
+    grace_sec: u64,
     idle_sec: u64,
     /// Memory budget as a fraction of the machine's RAM.
     ram_share: u64,
 }
 
 const LEVELS: [Level; 3] = [
-    Level { name: "max", hot_tabs: 4, idle_sec: 600, ram_share: 8 },
-    Level { name: "turbo", hot_tabs: 8, idle_sec: 1800, ram_share: 4 },
-    Level { name: "ultra", hot_tabs: 2, idle_sec: 30, ram_share: 16 },
+    Level { name: "max", hot_tabs: 4, grace_sec: 120, idle_sec: 600, ram_share: 8 },
+    Level { name: "turbo", hot_tabs: 8, grace_sec: 300, idle_sec: 1800, ram_share: 4 },
+    Level { name: "ultra", hot_tabs: 2, grace_sec: 8, idle_sec: 30, ram_share: 16 },
 ];
 const MIN_BUDGET_MB: u64 = 768;
 
 /// These are privacy and first-run choices, not speed flags: none of the 30 "speed" flags earlier
 /// versions passed made anything measurably faster, and some made new tabs slower. Add one only
 /// with a win from benchmarks/ablate.py.
-const FLAGS: [&str; 9] = [
+const FLAGS: [&str; 10] = [
     "--no-first-run",
     "--no-default-browser-check",
     "--disable-background-networking",
@@ -42,13 +45,18 @@ const FLAGS: [&str; 9] = [
     "--disable-default-apps",
     "--metrics-recording-only",
     "--no-pings",
+    // Only "Gemini in Chrome", which cannot work in this engine: its addresses are blanked out. It
+    // started a 15 MB process on every launch.
+    "--disable-component-extensions-with-background-pages",
 ];
-/// Prerender2: loads whole pages the user may never open.
 /// OptimizationHints, MediaRouter: background traffic to Google and to the local network.
-const DISABLED_FEATURES: &str = "Prerender2,OptimizationHints,MediaRouter";
-/// Keep one page per tab for the Back button instead of six. Back takes 24 ms instead of 53 ms
-/// with none; the first page costs 44 MB and each further one the same again.
-const ENABLED_FEATURES: &str = "BackForwardCacheSize:cache_size/1";
+/// WebUIOmnibox*: draws the address bar's suggestions with a hidden web page (16 MB, always there)
+/// instead of the built-in list.
+const DISABLED_FEATURES: &str =
+    "OptimizationHints,MediaRouter,WebUIOmniboxPopup,WebUIOmniboxAimPopup,WebUIOmniboxFullPopup";
+/// Keep three pages per tab for the Back button instead of six. A page that was kept is back at once.
+/// One costs between 6 MB, for an article, and 44 MB, for a heavy web app.
+const ENABLED_FEATURES: &str = "BackForwardCacheSize:cache_size/3";
 
 const ENGINE_FILES: &[(&str, &[u8])] = &[
     ("manifest.json", include_bytes!("../extension/manifest.json")),
@@ -63,10 +71,11 @@ const ENGINE_FILES: &[(&str, &[u8])] = &[
     ("icons/icon48.png", include_bytes!("../extension/icons/icon48.png")),
     ("icons/icon128.png", include_bytes!("../extension/icons/icon128.png")),
 ];
+/// The pictures are narrow tiles on purpose: Chromium keeps several decoded copies of the frame, and a
+/// 1920 px wide one costs 18 MB of memory.
 const THEME_FILES: &[(&str, &[u8])] = &[
     ("manifest.json", include_bytes!("../theme/manifest.json")),
     ("images/frame.png", include_bytes!("../theme/images/frame.png")),
-    ("images/frame_inactive.png", include_bytes!("../theme/images/frame_inactive.png")),
     ("images/ntp.png", include_bytes!("../theme/images/ntp.png")),
 ];
 
@@ -266,8 +275,12 @@ fn chromium_args(dir: &Path, opts: &Options) -> Vec<String> {
             }
         }
     };
+    let name = |feature: &str| feature.split([':', '<']).next().unwrap_or_default().to_string();
     for arg in &opts.passthrough {
         if let Some(f) = arg.strip_prefix("--enable-features=") {
+            for list in [&mut enabled, &mut disabled] {
+                list.retain(|ours| !f.split(',').any(|theirs| name(theirs) == name(ours))); // the user knows better
+            }
             merge(&mut enabled, f);
         } else if let Some(f) = arg.strip_prefix("--disable-features=") {
             merge(&mut disabled, f);
@@ -372,13 +385,44 @@ pub fn set_theme_wanted(dir: &Path, on: bool) -> Result<()> {
     if on { Ok(()) } else { write_file(&dir.join(NO_THEME_MARKER), b"") }
 }
 
+/// Chromium keeps running the background script it has already seen, whatever the file says now,
+/// unless both its name and the extension's version are new. So both follow from its contents.
+fn install_engine(dir: &Path) -> Result<()> {
+    const WORKER: &str = "background.js";
+    let file = |wanted: &str| ENGINE_FILES.iter().find(|(name, _)| *name == wanted).expect("embedded above").1;
+    let mut hasher = DefaultHasher::new();
+    file(WORKER).hash(&mut hasher);
+    let hash = hasher.finish();
+    let worker = format!("background-{hash:016x}.js");
+
+    let mut manifest: Value = serde_json::from_slice(file("manifest.json"))?;
+    let version = manifest["version"].as_str().unwrap_or_default().to_string();
+    manifest["version"] = json!(format!("{version}.{}", hash % 65536)); // the largest Chromium takes
+    manifest["version_name"] = json!(version);
+    manifest["background"]["service_worker"] = json!(worker);
+
+    for (name, bytes) in ENGINE_FILES {
+        match *name {
+            "manifest.json" => write_file(&dir.join(name), serde_json::to_string_pretty(&manifest)?.as_bytes())?,
+            WORKER => write_file(&dir.join(&worker), bytes)?,
+            _ => write_file(&dir.join(name), bytes)?,
+        }
+    }
+    for entry in fs::read_dir(dir)?.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with("background") && name != worker {
+            fs::remove_file(entry.path())?;
+        }
+    }
+    Ok(())
+}
+
 fn prepare(dir: &Path, opts: &Options) -> Result<()> {
     import::apply_staged(dir)?;
     seed_preferences(dir)?;
 
-    for (name, bytes) in ENGINE_FILES {
-        write_file(&engine_dir(dir).join(name), bytes)?;
-    }
+    install_engine(&engine_dir(dir))?;
     // Chromium writes a cache next to the theme's manifest, so it cannot live in the signed app.
     for (name, bytes) in THEME_FILES {
         write_file(&theme_dir(dir).join(name), bytes)?;
@@ -387,6 +431,7 @@ fn prepare(dir: &Path, opts: &Options) -> Result<()> {
     let budget = (memory::physical_ram_mb() / opts.level.ram_share).max(MIN_BUDGET_MB);
     let config = json!({
         "hotTabLimit": opts.hot_tabs.unwrap_or(opts.level.hot_tabs),
+        "graceSeconds": opts.level.grace_sec,
         "idleDiscardSeconds": opts.idle_sec.unwrap_or(opts.level.idle_sec),
         "ramBudgetMb": opts.ram_limit.unwrap_or(budget),
         "turboBlocker": opts.blocker,
@@ -647,6 +692,12 @@ mod tests {
         assert!(one("--enable-features=").ends_with(",A,B"));
         assert!(one("--disable-features=").ends_with(",C"));
         assert_eq!(argv[argv.len() - 2..], strings(&["--incognito", "https://example.com"]));
+        // Turning on something we turn off by default works.
+        let argv = command(&["--enable-features=MediaRouter:a/b"]);
+        assert!(!argv.iter().any(|a| a.starts_with("--disable-features=") && a.contains("MediaRouter")));
+        // So does another value for something we turn on. Chromium takes the first one it sees.
+        let argv = command(&["--enable-features=BackForwardCacheSize:cache_size/6"]);
+        assert!(argv.contains(&"--enable-features=BackForwardCacheSize:cache_size/6".to_string()));
     }
 
     #[test]

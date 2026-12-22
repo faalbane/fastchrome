@@ -191,8 +191,21 @@ SPEED_BENCH_HTML = """<!DOCTYPE html>
 """
 
 
-class _ThreadingHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
+class QuietHTTPServer(http.server.ThreadingHTTPServer):
+    """Python's own version looks up its host name on the network, and macOS asks the user about that."""
+
     daemon_threads = True
+    request_queue_size = 128  # browsers open six connections at once
+
+    def server_bind(self) -> None:
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = "localhost", self.server_address[1]
+
+    def handle_error(self, request: object, client_address: object) -> None:
+        return  # browsers drop connections all the time
+
+
+class _ThreadingHTTPServer(QuietHTTPServer):
     allow_reuse_address = True
 
 

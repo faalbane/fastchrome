@@ -1,0 +1,44 @@
+name: Lab
+
+# Tests Chromium switches on top of FastChrome, one group per machine. See benchmarks/arms.json.
+# Run it from the Actions tab, or push to a branch named lab/...
+on:
+  workflow_dispatch:
+  push:
+    branches: ["lab/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  groups:
+    runs-on: ubuntu-latest
+    outputs:
+      names: ${{ steps.read.outputs.names }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        run: echo "names=$(jq -c keys benchmarks/arms.json)" >> "$GITHUB_OUTPUT"
+  lab:
+    needs: groups
+    runs-on: macos-15
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ${{ fromJson(needs.groups.outputs.names) }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install --cask ungoogled-chromium && xattr -dr com.apple.quarantine /Applications/Chromium.app
+      - run: cargo build --release --locked
+      - run: for i in $(seq -w 0 40); do echo "127.0.0.1 app-$i.localhost"; done | sudo tee -a /etc/hosts > /dev/null
+      - if: matrix.group == 'speedometer'
+        run: git clone -q --depth 1 -b release/3.1 https://github.com/WebKit/Speedometer speedometer
+      - run: >
+          python3 benchmarks/lab.py ${{ matrix.group }} --out result.json
+          ${{ matrix.group == 'speedometer' && '--rounds 6 --speedometer-dir speedometer' || '--rounds 10' }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lab-${{ matrix.group }}
+          path: result.json

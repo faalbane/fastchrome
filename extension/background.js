@@ -7,6 +7,7 @@
 const DEFAULT_CONFIG = {
   enabled: true,
   hotTabLimit: 4,
+  graceSeconds: 120,
   idleDiscardSeconds: 600,
   ramBudgetMb: 2048,
   turboBlocker: true,
@@ -27,6 +28,8 @@ const NO_ANSWER = "no answer";
 const NEW_TAB_GRACE_MS = 8000;
 // How long to believe a tab that said it has something to lose, before asking it again.
 const RECHECK_MS = 5 * 60 * 1000;
+// How often to compare memory use with the budget while there are tabs that could sleep.
+const RAM_CHECK_MS = 3 * 60 * 1000;
 
 // ---------------------------------------------------------------- config
 
@@ -240,31 +243,54 @@ async function queryLiveRamMb() {
   }
 }
 
-// Returns the tabs to put to sleep, and whether some over the limit are still too new for that.
-function pickCandidates(tabs, cfg, recency, now, ramOverBudget, forceAllInactive) {
-  const visibleSplits = new Set(tabs.filter((t) => t.active && t.splitViewId >= 0).map((t) => t.splitViewId));
-  const idle = tabs
-    .filter((t) => !isProtectedTab(t, cfg, visibleSplits))
-    .filter((t) => forceAllInactive || !(recency.keepUntil[t.id] > now))
+// Returns the tabs to put to sleep now, and when the next one is due.
+function pickCandidates(tabs, canSleep, cfg, recency, now, ramOverBudget, forceAllInactive) {
+  const waiting = canSleep.filter((t) => !forceAllInactive && recency.keepUntil[t.id] > now);
+  const idle = canSleep
+    .filter((t) => !waiting.includes(t))
     .sort((a, b) => lastUse(a, recency) - lastUse(b, recency));
-  if (forceAllInactive) return { candidates: idle, moreSoon: false };
+  if (forceAllInactive) return { candidates: idle, nextDue: now + RAM_CHECK_MS };
 
   const hotCap = ramOverBudget ? 1 : Math.max(1, cfg.hotTabLimit);
-
   // Tabs that may never sleep (pinned, playing, holding a draft) don't use up the limit.
   const excess = idle.length + tabs.filter((t) => t.active).length - hotCap;
-  const crowded = tabs.filter((t) => !t.discarded).length >= 12;
   const idleMs = Math.max(5, cfg.idleDiscardSeconds) * 1000;
-  const candidates = idle.filter((t, i) => {
-    const age = now - lastUse(t, recency);
-    return age >= idleMs || (i < excess && (age >= NEW_TAB_GRACE_MS || crowded));
-  });
-  return { candidates, moreSoon: candidates.length < Math.min(excess, idle.length) };
+  // Someone going back and forth between a few tabs should not have to wait for any of them.
+  const graceMs = Math.min(idleMs, ramOverBudget ? NEW_TAB_GRACE_MS : cfg.graceSeconds * 1000);
+  const dueAt = (t, i) => {
+    if (i < excess - 2 * hotCap) return 0; // three times the limit is enough, however recent they are
+    return lastUse(t, recency) + (i < excess ? graceMs : idleMs);
+  };
+  const due = idle.map(dueAt);
+  return {
+    candidates: idle.filter((_, i) => due[i] <= now),
+    nextDue: Math.min(
+      now + RAM_CHECK_MS,
+      ...due.filter((at) => at > now),
+      ...waiting.map((t) => recency.keepUntil[t.id]),
+    ),
+  };
+}
+
+// Comes back when the next tab is due, or never if none is left that could sleep. Chromium keeps
+// this worker's process (15 MB) for 30 seconds after every event, so waking for nothing is not free.
+async function planNextSweep(waitMs) {
+  if (waitMs === null) {
+    await chrome.alarms.clear("fastchrome-sweep");
+    return;
+  }
+  // Alarms need 30 seconds. For less there is a timer, with the alarm behind it in case Chromium
+  // stops this worker first.
+  if (waitMs < 30_000) scheduleSweep(Math.max(1000, waitMs));
+  await chrome.alarms.create("fastchrome-sweep", { when: Date.now() + Math.max(30_000, waitMs) });
 }
 
 async function runSweep(forceAllInactive, now) {
   const cfg = await loadConfig();
-  if (!cfg.enabled && !forceAllInactive) return { discardedNow: 0 };
+  if (!cfg.enabled && !forceAllInactive) {
+    await planNextSweep(null);
+    return { discardedNow: 0 };
+  }
 
   const tabs = await chrome.tabs.query({});
   const recency = await loadRecency();
@@ -273,11 +299,17 @@ async function runSweep(forceAllInactive, now) {
     for (const id of Object.keys(map)) if (!open.has(id)) delete map[id];
   }
 
-  if (!forceAllInactive && tabs.filter((t) => !t.discarded).length <= 1) return { discardedNow: 0 };
+  const visibleSplits = new Set(tabs.filter((t) => t.active && t.splitViewId >= 0).map((t) => t.splitViewId));
+  const canSleep = tabs.filter((t) => !isProtectedTab(t, cfg, visibleSplits));
+  if (canSleep.length === 0) {
+    await planNextSweep(null);
+    return { discardedNow: 0 };
+  }
+  // In case Chromium stops this worker before the sweep is over.
+  await chrome.alarms.create("fastchrome-sweep", { when: Date.now() + RAM_CHECK_MS });
   const ramMb = forceAllInactive ? null : await queryLiveRamMb();
   const ramOverBudget = ramMb !== null && ramMb > cfg.ramBudgetMb;
-  const { candidates, moreSoon } = pickCandidates(tabs, cfg, recency, now, ramOverBudget, forceAllInactive);
-  if (moreSoon) scheduleSweep(NEW_TAB_GRACE_MS);
+  const { candidates, nextDue } = pickCandidates(tabs, canSleep, cfg, recency, now, ramOverBudget, forceAllInactive);
 
   const sleepOne = async ({ id }) => {
     try {
@@ -301,6 +333,7 @@ async function runSweep(forceAllInactive, now) {
   }
   await chrome.storage.session.set({ recency });
   const discardedNow = results.filter(Boolean).length;
+  await planNextSweep(discardedNow < canSleep.length ? nextDue - now : null);
   if (discardedNow > 0) {
     sleptThisSession += discardedNow;
     await chrome.storage.session.set({ sleptThisSession });
@@ -318,11 +351,18 @@ function sweepTabs(forceAllInactive = false, now = undefined) {
   return run;
 }
 
-let pendingSweepTimer = null;
+let pendingSweep = null;
 
+// Only ever brings the next sweep forward: a page that keeps reloading must not put it off forever.
 function scheduleSweep(delayMs) {
-  clearTimeout(pendingSweepTimer);
-  pendingSweepTimer = setTimeout(() => sweepTabs(false), delayMs);
+  const at = Date.now() + delayMs;
+  if (pendingSweep && pendingSweep.at <= at) return;
+  clearTimeout(pendingSweep?.timer);
+  const timer = setTimeout(() => {
+    pendingSweep = null;
+    sweepTabs(false);
+  }, delayMs);
+  pendingSweep = { at, timer };
 }
 
 async function updateBadge() {
@@ -347,9 +387,15 @@ function isNewer(candidate, current) {
   return i >= 0 && a[i] > (b[i] ?? 0);
 }
 
+// The launcher adds a fourth part to `version`; see install_engine in src/launch.rs.
+function ownVersion() {
+  const { version, version_name } = chrome.runtime.getManifest();
+  return version_name ?? version;
+}
+
 async function availableUpdate() {
   const { latestVersion } = await chrome.storage.local.get("latestVersion");
-  return latestVersion && isNewer(latestVersion, chrome.runtime.getManifest().version) ? latestVersion : null;
+  return latestVersion && isNewer(latestVersion, ownVersion()) ? latestVersion : null;
 }
 
 async function checkForUpdate() {
@@ -365,10 +411,10 @@ async function checkForUpdate() {
 // ---------------------------------------------------------------- events
 
 async function onLaunch() {
-  await chrome.alarms.create("fastchrome-sweep", { periodInMinutes: 0.5 });
   await chrome.alarms.create("fastchrome-update", { delayInMinutes: 5, periodInMinutes: 24 * 60 });
   await chrome.action.setBadgeBackgroundColor({ color: "#10b981" });
   await Promise.all([applyBlockerState(), updateBadge()]);
+  scheduleSweep(NEW_TAB_GRACE_MS);
 
   const cfg = await loadConfig();
   const { welcomed } = await chrome.storage.session.get("welcomed");
@@ -390,11 +436,17 @@ chrome.tabs.onActivated.addListener(async ({ tabId, windowId }) => {
 });
 
 chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
-  // Sound just stopped, or a page just finished loading: start its idle clock now.
-  if (changeInfo.audible === false) await touch(tabId);
-  if (changeInfo.status === "complete" && !tab.discarded) {
-    await touch(tabId);
+  if (changeInfo.audible === false) {
+    await touch(tabId); // the sound just stopped, so its idle clock starts now
     scheduleSweep(1000);
+  } else if (changeInfo.pinned === false || changeInfo.autoDiscardable) {
+    scheduleSweep(1000);
+  } else if (changeInfo.status === "complete" && !tab.active && !tab.discarded) {
+    // Opened in the background and now loaded. Pages that refresh a frame report this again and
+    // again, which must neither restart their clock nor cause a sweep each time.
+    const isNew = !(await loadRecency()).lastSeen[tabId];
+    if (isNew) await touch(tabId);
+    if (isNew || !(await chrome.alarms.get("fastchrome-sweep"))) scheduleSweep(NEW_TAB_GRACE_MS);
   }
 });
 
@@ -434,6 +486,7 @@ async function handleMessage(msg) {
       const list = new Set(cfg.whitelist);
       if (!list.delete(msg.host)) list.add(msg.host);
       await updateUserConfig({ whitelist: [...list] });
+      scheduleSweep(1000);
       return { ok: true };
     }
   }
