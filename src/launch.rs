@@ -681,10 +681,10 @@ mod tests {
         };
         assert!(one("--enable-features=").ends_with(",A,B"));
         assert!(one("--disable-features=").ends_with(",C"));
+        assert_eq!(argv[argv.len() - 2..], strings(&["--incognito", "https://example.com"]));
         // Turning on something we turn off by default works.
         let argv = command(&["--enable-features=MediaRouter:a/b"]);
         assert!(!argv.iter().any(|a| a.starts_with("--disable-features=") && a.contains("MediaRouter")));
-        assert_eq!(argv[argv.len() - 2..], strings(&["--incognito", "https://example.com"]));
     }
 
     #[test]
