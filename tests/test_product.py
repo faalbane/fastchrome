@@ -14,7 +14,6 @@ import json
 import os
 import platform
 import re
-import socketserver
 import subprocess
 import tempfile
 import threading
@@ -26,6 +25,7 @@ from typing import Any
 from benchmarks.browser import CHROMIUM, FASTCHROME, REPO_ROOT, Browser, fastchrome_command, wait_for
 from benchmarks.cdp import CDPClient, CDPError, wait_for_cdp
 from benchmarks.memory import measure_process_tree
+from benchmarks.workload_server import QuietHTTPServer
 
 ENGINE_URL = "chrome-extension://oedomjkkbomffeiibpkncbdoajcjijpg/"
 READY = CHROMIUM is not None and FASTCHROME.is_file()
@@ -80,8 +80,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
-class _Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
-    daemon_threads = True
+class _Server(QuietHTTPServer):
+    fetched_early: list[str] = []
 
 
 class Product(Browser):
@@ -91,7 +91,7 @@ class Product(Browser):
     def __init__(self, idle_sec: int = 3600, hot_tabs: int = 4, extra: list[str] | None = None,
                  env: dict[str, str] | None = None) -> None:
         self.srv = _Server(("127.0.0.1", 0), _Handler)
-        self.srv.fetched_early = []  # type: ignore[attr-defined]
+        self.srv.fetched_early = []
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.base = f"http://localhost:{self.srv.server_address[1]}"
         self.sessions: dict[str, str] = {}
@@ -336,7 +336,7 @@ class TestSpeed(unittest.TestCase):
         self.addCleanup(self.b.close)
 
     def test_a_link_is_fetched_when_pressed_and_not_before(self) -> None:
-        fetched = self.b.srv.fetched_early  # type: ignore[attr-defined]
+        fetched = self.b.srv.fetched_early
         s = self.b.session(self.b.open("/links"))
 
         def on(link: str, *kinds: str) -> None:

@@ -34,11 +34,11 @@ from typing import Any, Callable
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from benchmarks.memory import _read_pid_memory_darwin  # noqa: E402
-from benchmarks.workload_server import APP_PAGE_HTML  # noqa: E402
+from benchmarks.workload_server import APP_PAGE_HTML, QuietHTTPServer  # noqa: E402
 
 # Firefox's welcome screen asks to accept terms, which a test must not do for anybody. Until then it
 # ignores keys and clicks, so those columns stay empty; LibreWolf is the same engine without it.
-# Vivaldi and Zen do not open pages before their setup is finished.
+# Vivaldi and Zen do not open pages before their setup is finished, and Orion does not survive one.
 BROWSERS = {
     "FastChrome": "FastChrome.app",
     "Safari": "Safari.app",
@@ -47,7 +47,6 @@ BROWSERS = {
     "Firefox": "Firefox.app",
     "Brave": "Brave Browser.app",
     "Opera": "Opera.app",
-    "Orion": "Orion.app",
     "Helium": "Helium.app",
     "LibreWolf": "LibreWolf.app",
     "DuckDuckGo": "DuckDuckGo.app",
@@ -81,10 +80,9 @@ SERVER_THINKS = 0.15
 FAVOURITE = 20
 
 
-class Pages(http.server.ThreadingHTTPServer):
+class Pages(QuietHTTPServer):
     """Serves the test pages and collects what they report."""
 
-    daemon_threads = True
     speedometer: Path | None = None
     shot: Callable[[str], None] = staticmethod(lambda name: None)
 
@@ -446,7 +444,8 @@ def main() -> int:
     apps = []
     for name in chosen:
         path = args.fastchrome_app.resolve() if name == "FastChrome" else Path("/Applications") / BROWSERS[name]
-        apps.append(App(name, path, [])) if path.is_dir() else print(f"{name}: not installed")
+        flags = ["--no-first-run"] if name == "Edge" else []  # its welcome window blocks everything
+        apps.append(App(name, path, flags)) if path.is_dir() else print(f"{name}: not installed")
     for variant in args.variant:
         name, *flags = shlex.split(variant)
         apps.append(App(name, args.fastchrome_app.resolve(), flags))
@@ -462,7 +461,7 @@ def main() -> int:
 
     srv.shot = shot
     # The first launch creates a profile and shows welcome screens. Nobody waits for that every day.
-    for app in apps:
+    def prepare(app: App) -> None:
         app.open(srv.url(0, "/light?first"))
         time.sleep(12)
         shot(f"first-{app.name}")
@@ -476,16 +475,31 @@ def main() -> int:
             press("return")
             time.sleep(1.2)
         app.quit()
+
+    def one_round(app: App, round_: int) -> None:
+        if args.kind == "everyday":  # puts the files in the disk cache, for all alike
+            app.open(srv.url(0, "/light?warm"))
+            time.sleep(4)
+        app.quit()
+        measure(app, srv, data[app.name], f"{round_}-{random.random()}")
+        if round_ == 0:
+            shot(f"end-{app.name}")
+        app.quit()
+        print(app.name, {m: round(v[-1], 1) for m, v in data[app.name].items() if v}, flush=True)
+
+    def survives(app: App, step: Callable[..., None], *more: Any) -> bool:
+        try:
+            step(app, *more)
+        except (subprocess.CalledProcessError, ValueError) as e:
+            print(f"{app.name} dropped out: {e}", flush=True)
+            app.quit()
+            return False
+        return True
+
+    apps = [app for app in apps if survives(app, prepare)]
     for round_ in range(args.rounds):
         for app in random.sample(apps, len(apps)):
-            app.open(srv.url(0, "/light?warm")) if args.kind == "everyday" else None  # files in the disk cache for all
-            time.sleep(4 if args.kind == "everyday" else 0)
-            app.quit()
-            measure(app, srv, data[app.name], f"{round_}-{random.random()}")
-            if round_ == 0:
-                shot(f"end-{app.name}")
-            app.quit()
-            print(app.name, {m: round(v[-1], 1) for m, v in data[app.name].items() if v}, flush=True)
+            survives(app, one_round, round_)
     table = report(data)
     print("\n" + table)
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
