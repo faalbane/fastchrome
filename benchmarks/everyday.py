@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""What a person waits for, measured the same way in every Mac browser: launch, new tab, page load,
-switching tabs, Speedometer 3.1 and memory.
+"""What a person waits for, measured the same way in every Mac browser: launch, new tab, clicking a
+link, going to a favourite site, page load, switching tabs, Speedometer 3.1 and memory.
 
 No browser is asked anything. Real windows are driven with `open` and real keystrokes, and the pages
 themselves report to a local server when they are on screen. So Safari, Firefox and the Chromium
@@ -20,6 +20,7 @@ import json
 import os
 import queue
 import random
+import shlex
 import statistics
 import subprocess
 import sys
@@ -74,6 +75,9 @@ ARTICLE = ("<!DOCTYPE html><meta charset=utf-8><title>Article</title>"
 SCRIPT = "".join(f"function f{{n}}_{i}(a){{let s=0;for(let i=0;i<a.length;i++)s+=a[i]*{i};return s}};f{{n}}_{i}([1,2,3]);\n"
                  .replace("{n}", "N") for i in range(700))
 LATENCY = 0.02
+# How long a typical site takes to start answering.
+SERVER_THINKS = 0.15
+FAVOURITE = 20
 
 
 class Pages(http.server.ThreadingHTTPServer):
@@ -131,6 +135,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.answer(ARTICLE.replace("{run}", self.path).encode())
         elif path == "/light":
             self.answer(f"<!DOCTYPE html><title>Light</title>{REPORT}<h1>Hello</h1>".encode())
+        elif path in ("/", "/next"):
+            time.sleep(SERVER_THINKS)
+            self.answer(f"<!DOCTYPE html><title>Favourite</title>{REPORT}<h1>Hello again</h1>".encode())
+        elif path == "/click":
+            query = urllib.parse.urlsplit(self.path).query
+            self.answer(f'<!DOCTYPE html><title>Click</title>{REPORT}<a href="/next?{query}" '
+                        f'style="position:fixed;inset:0">Click anywhere</a>'.encode())
         elif path.startswith("/asset/"):
             time.sleep(LATENCY)
             name, kind = path[7:].split(".")
@@ -185,6 +196,19 @@ events.CGEventCreateKeyboardEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint16, 
 events.CGEventSetFlags.argtypes = [ctypes.c_void_p, ctypes.c_uint64]
 events.CGEventPost.argtypes = [ctypes.c_uint32, ctypes.c_void_p]
 events.CFRelease.argtypes = [ctypes.c_void_p]
+events.CGEventKeyboardSetUnicodeString.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_char_p]
+events.CGMainDisplayID.restype = ctypes.c_uint32
+events.CGDisplayPixelsWide.restype = events.CGDisplayPixelsHigh.restype = ctypes.c_size_t
+
+
+class Point(ctypes.Structure):
+    _fields_ = [("x", ctypes.c_double), ("y", ctypes.c_double)]
+
+
+events.CGEventCreateMouseEvent.restype = ctypes.c_void_p
+events.CGEventCreateMouseEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint32, Point, ctypes.c_uint32]
+DISPLAY = events.CGMainDisplayID()
+CENTRE = (events.CGDisplayPixelsWide(DISPLAY) / 2, events.CGDisplayPixelsHigh(DISPLAY) / 2)
 
 
 def send(obj: int, sel: str, *args: Any, returns: Any = ctypes.c_void_p) -> Any:
@@ -201,6 +225,24 @@ def press(key: str, cmd: bool = False) -> None:
         events.CFRelease(ev)
 
 
+def type_text(text: str, gap: float) -> None:
+    for char in text:
+        for down in (True, False):
+            ev = events.CGEventCreateKeyboardEvent(None, 0, down)
+            events.CGEventSetFlags(ev, 0)
+            events.CGEventKeyboardSetUnicodeString(ev, 1, ctypes.c_wchar_p(char).value.encode("utf-16-le"))
+            events.CGEventPost(0, ev)
+            events.CFRelease(ev)
+        time.sleep(gap)
+
+
+def mouse(kind: int) -> None:
+    """1 = press, 2 = let go, 5 = move, all in the middle of the screen."""
+    ev = events.CGEventCreateMouseEvent(None, kind, Point(*CENTRE), 0)
+    events.CGEventPost(0, ev)
+    events.CFRelease(ev)
+
+
 responsible = ctypes.CDLL(None).responsibility_get_pid_responsible_for_pid
 
 
@@ -208,9 +250,11 @@ responsible = ctypes.CDLL(None).responsibility_get_pid_responsible_for_pid
 class App:
     name: str
     path: Path
+    flags: list[str]
 
     def open(self, url: str) -> None:
-        subprocess.run(["open", "-a", str(self.path), url], check=True)
+        extra = ["--args", *self.flags] if self.flags else []  # only count when this starts the app
+        subprocess.run(["open", "-a", str(self.path), url, *extra], check=True)
 
     def processes(self) -> dict[int, int]:
         """Every process working for this app, WebKit's shared services included: pid -> resident KB."""
@@ -303,6 +347,30 @@ def everyday(app: App, srv: Pages, out: dict[str, list[float]], run: str) -> Non
         timed("page load", page, lambda: app.open(srv.url(10 + i, page)))
         time.sleep(0.5)
 
+    def let_go() -> None:
+        mouse(2)
+
+    for i in range(3):
+        srv.forget()
+        page = f"/click?{run}-{i}"
+        app.open(srv.url(14, page))
+        with contextlib.suppress(TimeoutError):
+            srv.wait(painted(page), 10)
+        time.sleep(0.5)
+        mouse(5)
+        time.sleep(0.1)
+        mouse(1)
+        time.sleep(0.09)  # how long a click takes
+        timed("click a link", f"/next?{run}-{i}", let_go, 6)
+        time.sleep(0.4)
+    for _ in range(3):
+        press("t", cmd=True)
+        time.sleep(0.5)
+        type_text(f"app-{FAVOURITE}", 0.08)
+        time.sleep(0.3)
+        timed("favourite site", "/", lambda: press("return"), 6)
+        time.sleep(0.5)
+
 
 def memory(app: App, srv: Pages, out: dict[str, list[float]], run: str) -> None:
     """Opens pages one after another like a morning's work, then leaves the browser alone for a moment."""
@@ -332,7 +400,7 @@ def speedometer(app: App, srv: Pages, out: dict[str, list[float]], run: str) -> 
 
 
 KINDS: dict[str, tuple[Callable[..., None], list[str]]] = {
-    "everyday": (everyday, ["launch", "link", "new tab", "switch", "page load"]),
+    "everyday": (everyday, ["launch", "link", "new tab", "switch", "page load", "click a link", "favourite site"]),
     "memory": (memory, ["1 tabs", "5 tabs", "10 tabs", "20 tabs", "40 tabs"]),
     "speedometer": (speedometer, ["speedometer"]),
 }
@@ -354,6 +422,8 @@ def main() -> int:
     ap.add_argument("kind", choices=KINDS)
     ap.add_argument("--rounds", type=int, default=5)
     ap.add_argument("--only", help="comma-separated browser names")
+    ap.add_argument("--variant", action="append", default=[], metavar="'NAME --flag ...'",
+                    help="also measure FastChrome started with these flags")
     ap.add_argument("--fastchrome-app", type=Path, default=Path("dist/FastChrome.app"))
     ap.add_argument("--speedometer-dir", type=Path)
     ap.add_argument("--screenshots", type=Path)
@@ -367,7 +437,10 @@ def main() -> int:
     apps = []
     for name in chosen:
         path = args.fastchrome_app.resolve() if name == "FastChrome" else Path("/Applications") / BROWSERS[name]
-        apps.append(App(name, path)) if path.is_dir() else print(f"{name}: not installed")
+        apps.append(App(name, path, [])) if path.is_dir() else print(f"{name}: not installed")
+    for variant in args.variant:
+        name, *flags = shlex.split(variant)
+        apps.append(App(name, args.fastchrome_app.resolve(), flags))
     srv = Pages()
     srv.speedometer = args.speedometer_dir.resolve() if args.speedometer_dir else None
     measure, metrics = KINDS[args.kind]
@@ -385,7 +458,13 @@ def main() -> int:
         shot(f"first-{app.name}")
         app.quit()
         app.open(srv.url(0, "/light?second"))
-        time.sleep(6)
+        time.sleep(5)
+        for _ in range(5 if args.kind == "everyday" else 0):  # makes it a favourite
+            press("t", cmd=True)
+            time.sleep(0.6)
+            type_text(srv.url(FAVOURITE, "/"), 0.005)
+            press("return")
+            time.sleep(1.2)
         app.quit()
     for round_ in range(args.rounds):
         for app in random.sample(apps, len(apps)):

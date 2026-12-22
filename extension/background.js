@@ -27,6 +27,8 @@ const NO_ANSWER = "no answer";
 const NEW_TAB_GRACE_MS = 8000;
 // How long to believe a tab that said it has something to lose, before asking it again.
 const RECHECK_MS = 5 * 60 * 1000;
+// How often to compare memory use with the budget while there are tabs that could sleep.
+const RAM_CHECK_MS = 3 * 60 * 1000;
 
 // ---------------------------------------------------------------- config
 
@@ -241,10 +243,8 @@ async function queryLiveRamMb() {
 }
 
 // Returns the tabs to put to sleep, and whether some over the limit are still too new for that.
-function pickCandidates(tabs, cfg, recency, now, ramOverBudget, forceAllInactive) {
-  const visibleSplits = new Set(tabs.filter((t) => t.active && t.splitViewId >= 0).map((t) => t.splitViewId));
-  const idle = tabs
-    .filter((t) => !isProtectedTab(t, cfg, visibleSplits))
+function pickCandidates(tabs, canSleep, cfg, recency, now, ramOverBudget, forceAllInactive) {
+  const idle = canSleep
     .filter((t) => forceAllInactive || !(recency.keepUntil[t.id] > now))
     .sort((a, b) => lastUse(a, recency) - lastUse(b, recency));
   if (forceAllInactive) return { candidates: idle, moreSoon: false };
@@ -262,9 +262,21 @@ function pickCandidates(tabs, cfg, recency, now, ramOverBudget, forceAllInactive
   return { candidates, moreSoon: candidates.length < Math.min(excess, idle.length) };
 }
 
+// Sets the alarm for when the next tab could be due, or none. Chromium keeps this worker's process
+// (15 MB) for 30 seconds after every event, so an alarm that rings for nothing is not free.
+async function planNextSweep(awake, cfg, recency, now) {
+  if (awake.length === 0) return chrome.alarms.clear("fastchrome-sweep");
+  const due = awake.map((t) => Math.max(lastUse(t, recency) + cfg.idleDiscardSeconds * 1000, recency.keepUntil[t.id] ?? 0));
+  const wait = Math.min(RAM_CHECK_MS, ...due.map((at) => at - now));
+  return chrome.alarms.create("fastchrome-sweep", { when: Date.now() + Math.max(30_000, wait) });
+}
+
 async function runSweep(forceAllInactive, now) {
   const cfg = await loadConfig();
-  if (!cfg.enabled && !forceAllInactive) return { discardedNow: 0 };
+  if (!cfg.enabled && !forceAllInactive) {
+    await chrome.alarms.clear("fastchrome-sweep");
+    return { discardedNow: 0 };
+  }
 
   const tabs = await chrome.tabs.query({});
   const recency = await loadRecency();
@@ -273,10 +285,15 @@ async function runSweep(forceAllInactive, now) {
     for (const id of Object.keys(map)) if (!open.has(id)) delete map[id];
   }
 
-  if (!forceAllInactive && tabs.filter((t) => !t.discarded).length <= 1) return { discardedNow: 0 };
+  const visibleSplits = new Set(tabs.filter((t) => t.active && t.splitViewId >= 0).map((t) => t.splitViewId));
+  const canSleep = tabs.filter((t) => !isProtectedTab(t, cfg, visibleSplits));
+  if (canSleep.length === 0) {
+    await planNextSweep([], cfg, recency, now);
+    return { discardedNow: 0 };
+  }
   const ramMb = forceAllInactive ? null : await queryLiveRamMb();
   const ramOverBudget = ramMb !== null && ramMb > cfg.ramBudgetMb;
-  const { candidates, moreSoon } = pickCandidates(tabs, cfg, recency, now, ramOverBudget, forceAllInactive);
+  const { candidates, moreSoon } = pickCandidates(tabs, canSleep, cfg, recency, now, ramOverBudget, forceAllInactive);
   if (moreSoon) scheduleSweep(NEW_TAB_GRACE_MS);
 
   const sleepOne = async ({ id }) => {
@@ -300,6 +317,8 @@ async function runSweep(forceAllInactive, now) {
     results.push(...(await Promise.all(candidates.slice(i, i + INSPECT_AT_ONCE).map(sleepOne))));
   }
   await chrome.storage.session.set({ recency });
+  const asleep = new Set(candidates.filter((_, i) => results[i]));
+  await planNextSweep(canSleep.filter((t) => !asleep.has(t)), cfg, recency, now);
   const discardedNow = results.filter(Boolean).length;
   if (discardedNow > 0) {
     sleptThisSession += discardedNow;
@@ -365,10 +384,10 @@ async function checkForUpdate() {
 // ---------------------------------------------------------------- events
 
 async function onLaunch() {
-  await chrome.alarms.create("fastchrome-sweep", { periodInMinutes: 0.5 });
   await chrome.alarms.create("fastchrome-update", { delayInMinutes: 5, periodInMinutes: 24 * 60 });
   await chrome.action.setBadgeBackgroundColor({ color: "#10b981" });
   await Promise.all([applyBlockerState(), updateBadge()]);
+  scheduleSweep(NEW_TAB_GRACE_MS);
 
   const cfg = await loadConfig();
   const { welcomed } = await chrome.storage.session.get("welcomed");
@@ -391,11 +410,11 @@ chrome.tabs.onActivated.addListener(async ({ tabId, windowId }) => {
 
 chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
   // Sound just stopped, or a page just finished loading: start its idle clock now.
-  if (changeInfo.audible === false) await touch(tabId);
-  if (changeInfo.status === "complete" && !tab.discarded) {
+  if (changeInfo.audible === false || (changeInfo.status === "complete" && !tab.discarded)) {
     await touch(tabId);
     scheduleSweep(1000);
   }
+  if (changeInfo.pinned === false || changeInfo.autoDiscardable) scheduleSweep(1000);
 });
 
 chrome.tabs.onRemoved.addListener(updateBadge);
@@ -434,6 +453,7 @@ async function handleMessage(msg) {
       const list = new Set(cfg.whitelist);
       if (!list.delete(msg.host)) list.add(msg.host);
       await updateUserConfig({ whitelist: [...list] });
+      scheduleSweep(1000);
       return { ok: true };
     }
   }

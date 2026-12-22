@@ -32,7 +32,7 @@ const MIN_BUDGET_MB: u64 = 768;
 /// These are privacy and first-run choices, not speed flags: none of the 30 "speed" flags earlier
 /// versions passed made anything measurably faster, and some made new tabs slower. Add one only
 /// with a win from benchmarks/ablate.py.
-const FLAGS: [&str; 9] = [
+const FLAGS: [&str; 10] = [
     "--no-first-run",
     "--no-default-browser-check",
     "--disable-background-networking",
@@ -42,13 +42,45 @@ const FLAGS: [&str; 9] = [
     "--disable-default-apps",
     "--metrics-recording-only",
     "--no-pings",
+    // Only "Gemini in Chrome", which cannot work in this engine: its addresses are blanked out. It
+    // started a 15 MB process on every launch.
+    "--disable-component-extensions-with-background-pages",
 ];
 /// Prerender2: loads whole pages the user may never open.
 /// OptimizationHints, MediaRouter: background traffic to Google and to the local network.
-const DISABLED_FEATURES: &str = "Prerender2,OptimizationHints,MediaRouter";
+/// WebUIOmnibox*: draws the address bar's suggestions with a hidden web page (16 MB, always there)
+/// instead of the built-in list.
+const DISABLED_FEATURES: &str =
+    "Prerender2,OptimizationHints,MediaRouter,WebUIOmniboxPopup,WebUIOmniboxAimPopup,WebUIOmniboxFullPopup";
 /// Keep one page per tab for the Back button instead of six. Back takes 24 ms instead of 53 ms
 /// with none; the first page costs 44 MB and each further one the same again.
 const ENABLED_FEATURES: &str = "BackForwardCacheSize:cache_size/1";
+
+/// Speculation rules for every site that does not bring its own: start fetching a link of the same
+/// site when the mouse button goes down on it. People let go about 90 ms later, and that much is won.
+/// Pressing is clicking, so nothing is fetched on a hunch; links that do something are left out in
+/// case the user slides off them.
+fn fetch_on_press() -> String {
+    let acts = ["logout", "log-out", "signout", "sign-out", "logoff", "delete", "remove", "unsubscribe"]
+        .map(|word| format!("[href*='{word}'i]"))
+        .join(",");
+    let rules = json!({"prefetch": [{
+        "source": "document",
+        "eagerness": "conservative",
+        "where": {"and": [
+            {"href_matches": "/*"},
+            {"not": {"selector_matches": format!("[download],[rel~='nofollow'],[onclick],{acts}")}},
+        ]},
+    }]});
+    let config = json!({"url_match_pattern_to_speculation_rules": {"http*://*": rules.to_string()}});
+    // Chromium undoes percent-encoding here, but not for spaces: the JSON must not contain any.
+    let encoded: String = config
+        .to_string()
+        .bytes()
+        .map(|b| if b.is_ascii_alphanumeric() { char::from(b).to_string() } else { format!("%{b:02X}") })
+        .collect();
+    format!("AutoSpeculationRules:config/{encoded}")
+}
 
 const ENGINE_FILES: &[(&str, &[u8])] = &[
     ("manifest.json", include_bytes!("../extension/manifest.json")),
@@ -63,10 +95,11 @@ const ENGINE_FILES: &[(&str, &[u8])] = &[
     ("icons/icon48.png", include_bytes!("../extension/icons/icon48.png")),
     ("icons/icon128.png", include_bytes!("../extension/icons/icon128.png")),
 ];
+/// The pictures are narrow tiles on purpose: Chromium keeps several decoded copies of the frame, and a
+/// 1920 px wide one costs 18 MB of memory.
 const THEME_FILES: &[(&str, &[u8])] = &[
     ("manifest.json", include_bytes!("../theme/manifest.json")),
     ("images/frame.png", include_bytes!("../theme/images/frame.png")),
-    ("images/frame_inactive.png", include_bytes!("../theme/images/frame_inactive.png")),
     ("images/ntp.png", include_bytes!("../theme/images/ntp.png")),
 ];
 
@@ -255,7 +288,7 @@ fn chromium_args(dir: &Path, opts: &Options) -> Vec<String> {
     let mut extensions: Vec<String> = extensions.iter().map(|p| p.display().to_string()).collect();
 
     // Chromium honours only the last of each of these lists, so merge the user's into ours.
-    let mut enabled = vec![ENABLED_FEATURES.to_string()];
+    let mut enabled = vec![ENABLED_FEATURES.to_string(), fetch_on_press()];
     let mut disabled: Vec<String> = DISABLED_FEATURES.split(',').map(String::from).collect();
     let mut rest = vec![];
     let ours = [engine_dir(dir), theme_dir(dir)].map(|p| p.display().to_string());
