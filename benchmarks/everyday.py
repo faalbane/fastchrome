@@ -36,6 +36,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from benchmarks.memory import _read_pid_memory_darwin  # noqa: E402
 from benchmarks.workload_server import APP_PAGE_HTML  # noqa: E402
 
+# Firefox's welcome screen asks to accept terms, which a test must not do for anybody. Until then it
+# ignores keys and clicks, so those columns stay empty; LibreWolf is the same engine without it.
+# Vivaldi and Zen do not open pages before their setup is finished.
 BROWSERS = {
     "FastChrome": "FastChrome.app",
     "Safari": "Safari.app",
@@ -44,12 +47,10 @@ BROWSERS = {
     "Firefox": "Firefox.app",
     "Brave": "Brave Browser.app",
     "Opera": "Opera.app",
-    "Vivaldi": "Vivaldi.app",
     "Orion": "Orion.app",
     "Helium": "Helium.app",
-    "Zen": "Zen.app",
+    "LibreWolf": "LibreWolf.app",
     "DuckDuckGo": "DuckDuckGo.app",
-    "Chromium": "Chromium.app",
 }
 SITES = 40
 KEYS = {"t": 17, "v": 9, "return": 36, "1": 18, "2": 19, "3": 20, "4": 21, "5": 23, "6": 22, "7": 26, "8": 28}

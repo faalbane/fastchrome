@@ -42,6 +42,8 @@ PAGES = {
                     "d.addEventListener('input', () => { text += d.value; d.value = '' })</script>",
     "/watching": "<canvas id=c></canvas><video id=v muted autoplay></video>"
                  "<script>c.getContext('2d'); onload = () => { v.srcObject = c.captureStream() }</script>",
+    "/links": "<a id=next href='/plain'>next</a><p><a id=out href='/LogOut?now'>log out</a>"
+              "<p><a id=act href='/plain?act' onclick='1'>act</a>",
     "/plain": "<title>plain</title><p>plain page</p>",
     # What React does to every controlled input: mirror `value` into `defaultValue` on each keystroke.
     "/react-form": (
@@ -68,6 +70,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         return
 
     def do_GET(self) -> None:  # noqa: N802
+        if self.headers.get("Sec-Purpose"):
+            self.server.fetched_early.append(self.path)  # type: ignore[attr-defined]
         body = PAGES.get(self.path.split("?")[0], "<title>x</title>").encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
@@ -87,6 +91,7 @@ class Product(Browser):
     def __init__(self, idle_sec: int = 3600, hot_tabs: int = 4, extra: list[str] | None = None,
                  env: dict[str, str] | None = None) -> None:
         self.srv = _Server(("127.0.0.1", 0), _Handler)
+        self.srv.fetched_early = []  # type: ignore[attr-defined]
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.base = f"http://localhost:{self.srv.server_address[1]}"
         self.sessions: dict[str, str] = {}
@@ -309,6 +314,59 @@ class TestWhichTabsSleep(unittest.TestCase):
         b.open("/plain?next")
         time.sleep(2.5)  # the engine sweeps about a second after a switch
         self.assertEqual(b.asleep(), [])
+
+
+@needs_browser
+class TestSpeed(unittest.TestCase):
+    def setUp(self) -> None:
+        self.b = Product()
+        self.addCleanup(self.b.close)
+
+    def test_a_link_is_fetched_when_pressed_and_not_before(self) -> None:
+        fetched = self.b.srv.fetched_early  # type: ignore[attr-defined]
+        s = self.b.session(self.b.open("/links"))
+
+        def on(link: str, *kinds: str) -> None:
+            x, y = self.b.js(s, f"(({{x, y}}) => [x + 4, y + 4])({link}.getBoundingClientRect())")
+            for kind in kinds:
+                button = {} if kind == "mouseMoved" else {"button": "left", "clickCount": 1}
+                self.b.cdp.call("Input.dispatchMouseEvent", {"type": kind, "x": x, "y": y, **button}, s)
+
+        for link in ("next", "out", "act"):
+            on(link, "mouseMoved")
+            time.sleep(0.4)
+        self.assertEqual(fetched, [])
+        # Pressed and let go somewhere else: no click, so logging out must not have happened.
+        for link in ("out", "act"):
+            on(link, "mousePressed")
+            on("next", "mouseMoved", "mouseReleased")
+        time.sleep(0.4)
+        self.assertEqual(fetched, [])
+        on("next", "mousePressed")
+        wait_for(lambda: fetched == ["/plain"], "the link to be fetched")
+        on("next", "mouseReleased")
+        self.b.until(s, "location.pathname === '/plain'")
+
+    def test_the_engine_sets_no_alarm_when_nothing_can_sleep(self) -> None:
+        def alarm() -> Any:
+            return self.b.engine("chrome.alarms.get('fastchrome-sweep')")
+
+        self.b.engine("sweepTabs()")
+        self.assertIsNone(alarm())
+        self.b.open("/plain")
+        self.b.open("/plain?front")
+        self.b.engine("sweepTabs()")
+        due = alarm()["scheduledTime"] / 1000 - time.time()
+        self.assertTrue(25 < due <= 180, due)
+        self.b.sweep_an_hour_later()
+        self.assertEqual(self.b.asleep(), ["/plain"])
+        self.assertIsNone(alarm())
+
+    def test_no_hidden_pages(self) -> None:
+        time.sleep(1)
+        infos = self.b.cdp.call("Target.getTargets")["targetInfos"]
+        urls = {t["url"] for t in infos if not t["url"].startswith(ENGINE_URL)}
+        self.assertLessEqual(urls, {"about:blank", "chrome://newtab/", "chrome://new-tab-page-third-party/"})
 
 
 @needs_browser

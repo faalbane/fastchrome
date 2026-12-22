@@ -67,9 +67,6 @@
   ],
   "low end": [
    "--enable-low-end-device-mode"
-  ],
-  "v8 for size": [
-   "--js-flags=--optimize-for-size"
   ]
  },
  "processes": {
@@ -81,9 +78,6 @@
   ],
   "gpu in browser": [
    "--in-process-gpu"
-  ],
-  "process per site": [
-   "--process-per-site"
   ],
   "4 renderers": [
    "--renderer-process-limit=4"
@@ -98,9 +92,6 @@
   ],
   "turbolev": [
    "--enable-features=V8Flag_turbolev"
-  ],
-  "for size": [
-   "--js-flags=--optimize-for-size"
   ]
  }
 }

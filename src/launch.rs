@@ -299,8 +299,10 @@ fn chromium_args(dir: &Path, opts: &Options) -> Vec<String> {
             }
         }
     };
+    let name = |feature: &str| feature.split([':', '<']).next().unwrap_or_default().to_string();
     for arg in &opts.passthrough {
         if let Some(f) = arg.strip_prefix("--enable-features=") {
+            disabled.retain(|ours| !f.split(',').any(|theirs| name(theirs) == *ours)); // the user knows better
             merge(&mut enabled, f);
         } else if let Some(f) = arg.strip_prefix("--disable-features=") {
             merge(&mut disabled, f);
@@ -679,6 +681,9 @@ mod tests {
         };
         assert!(one("--enable-features=").ends_with(",A,B"));
         assert!(one("--disable-features=").ends_with(",C"));
+        // Turning on something we turn off by default works.
+        let argv = command(&["--enable-features=MediaRouter:a/b"]);
+        assert!(!argv.iter().any(|a| a.starts_with("--disable-features=") && a.contains("MediaRouter")));
         assert_eq!(argv[argv.len() - 2..], strings(&["--incognito", "https://example.com"]));
     }
 

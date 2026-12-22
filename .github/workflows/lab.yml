@@ -36,7 +36,7 @@ jobs:
         run: git clone -q --depth 1 -b release/3.1 https://github.com/WebKit/Speedometer speedometer
       - run: >
           python3 benchmarks/lab.py ${{ matrix.group }} --out result.json
-          ${{ matrix.group == 'speedometer' && '--rounds 6 --speedometer-dir speedometer' || '--rounds 15' }}
+          ${{ matrix.group == 'speedometer' && '--rounds 6 --speedometer-dir speedometer' || '--rounds 10' }}
       - if: always()
         uses: actions/upload-artifact@v4
         with:
