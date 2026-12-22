@@ -277,8 +277,10 @@ function pickCandidates(tabs, canSleep, cfg, recency, now, ramOverBudget, forceA
 async function planNextSweep(waitMs) {
   await chrome.alarms.clear("fastchrome-sweep");
   if (waitMs === null) return;
-  if (waitMs < 30_000) scheduleSweep(Math.max(1000, waitMs)); // too soon for an alarm
-  else await chrome.alarms.create("fastchrome-sweep", { when: Date.now() + waitMs });
+  // Alarms need 30 seconds. For less there is a timer, with the alarm behind it in case Chromium
+  // stops this worker first.
+  if (waitMs < 30_000) scheduleSweep(Math.max(1000, waitMs));
+  await chrome.alarms.create("fastchrome-sweep", { when: Date.now() + Math.max(30_000, waitMs) });
 }
 
 async function runSweep(forceAllInactive, now) {
