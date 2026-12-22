@@ -243,7 +243,8 @@ class TestNothingIsLost(unittest.TestCase):
         self.b.type_into(self.b.open("/plain-form"), "my draft")
         for i in range(14):
             self.b.open(f"/plain?{i}")
-        self.b.sweep_an_hour_later()
+        for _ in range(3):  # like the product, give tabs that did not answer in time another turn
+            self.b.sweep_an_hour_later()
         asleep = self.b.asleep()
         self.assertNotIn("/plain-form", asleep)
         self.assertGreaterEqual(len(asleep), 12, self.b.awake())
