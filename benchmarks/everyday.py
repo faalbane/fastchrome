@@ -41,6 +41,7 @@ from benchmarks.workload_server import APP_PAGE_HTML, QuietHTTPServer  # noqa: E
 # Vivaldi and Zen do not open pages before their setup is finished, and Orion does not survive one.
 BROWSERS = {
     "FastChrome": "FastChrome.app",
+    "Chromium": "Chromium.app",
     "Safari": "Safari.app",
     "Chrome": "Google Chrome.app",
     "Edge": "Microsoft Edge.app",
@@ -242,6 +243,8 @@ def type_text(text: str, gap: float) -> None:
 def mouse(kind: int) -> None:
     """1 = press, 2 = let go, 5 = move, all in the middle of the screen."""
     ev = events.CGEventCreateMouseEvent(None, kind, Point(*CENTRE), 0)
+    # Otherwise the Cmd of an earlier Cmd+V sticks, and the link opens in a tab behind this one.
+    events.CGEventSetFlags(ev, 0)
     if kind != 5:
         events.CGEventSetIntegerValueField(ev, 1, 1)  # a single click; browsers ignore a press without a count
     events.CGEventPost(0, ev)

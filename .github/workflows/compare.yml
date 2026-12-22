@@ -49,6 +49,7 @@ jobs:
           python3 benchmarks/everyday.py ${{ matrix.kind }}
           --rounds ${{ matrix.kind == 'everyday' && 4 || matrix.kind == 'memory' && 1 || 2 }} ${{ matrix.only && format('--only {0}', matrix.only) || '' }}
           ${{ matrix.kind == 'speedometer' && '--speedometer-dir speedometer' || '' }}
+          ${{ matrix.kind == 'everyday' && '--variant "FastChrome-without-engine --no-extension"' || '' }}
           --screenshots shots --out result.json
       - if: always()
         uses: actions/upload-artifact@v4
