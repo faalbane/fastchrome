@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>FastChrome Pro | Workspaces &amp; Memory Inspector</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #070b14;
+      --surface: #0f172a;
+      --card: #111827;
+      --border: #1f2937;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --fire1: #f97316;
+      --fire2: #ef4444;
+      --green: #10b981;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(800px 420px at 80% -10%, rgba(249, 115, 22, 0.16), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 28px 20px 64px;
+    }
+    .wrap { max-width: 960px; margin: 0 auto; }
+    header {
+      display: flex; justify-content: space-between; align-items: center; gap: 16px;
+      margin-bottom: 24px; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand img { width: 38px; height: 38px; border-radius: 9px; }
+    .brand h1 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+    .brand .sub { font-size: 13px; color: var(--muted); }
+    .badge {
+      padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      border: 1px solid rgba(249, 115, 22, 0.4); background: rgba(249, 115, 22, 0.14); color: #fdba74;
+    }
+    .badge.active {
+      border-color: rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.15); color: #34d399;
+    }
+    .banner {
+      background: linear-gradient(135deg, rgba(249, 115, 22, 0.14), rgba(239, 68, 68, 0.08));
+      border: 1px solid rgba(249, 115, 22, 0.4);
+      border-radius: 16px; padding: 18px 20px; margin-bottom: 22px;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    }
+    .banner h2 { margin: 0 0 4px; font-size: 16px; }
+    .banner p { margin: 0; font-size: 13px; color: var(--muted); }
+    .key-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    input[type="text"], input[type="number"], input[type="password"] {
+      background: #090e1a; color: var(--text); border: 1px solid var(--border);
+      border-radius: 9px; padding: 9px 12px; font-size: 13px; font-family: inherit;
+    }
+    input:focus { outline: 1px solid var(--fire1); border-color: var(--fire1); }
+    .btn {
+      padding: 9px 14px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--card); color: var(--text); font-weight: 600; font-size: 13px;
+      cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .btn:hover { background: #1a2436; border-color: #334155; }
+    .btn-fire {
+      background: linear-gradient(135deg, var(--fire1), var(--fire2));
+      color: #fff; border: none; font-weight: 700;
+    }
+    .btn-fire:hover { filter: brightness(1.08); }
+    .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 7px; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .stats {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 22px;
+    }
+    @media (max-width: 720px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+    .stat {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 16px; text-align: center;
+    }
+    .stat .val { font-size: 26px; font-weight: 800; color: #fff; }
+    .stat .lbl { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 18px; }
+    @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+      padding: 20px; margin-bottom: 18px;
+    }
+    .card h3 {
+      margin: 0 0 6px; font-size: 16px; font-weight: 800;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .card .desc { margin: 0 0 14px; font-size: 13px; color: var(--muted); }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+    .list { display: flex; flex-direction: column; gap: 8px; }
+    .item {
+      background: #0b1120; border: 1px solid var(--border); border-radius: 11px;
+      padding: 11px 13px; display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .item-title { font-weight: 700; font-size: 13.5px; }
+    .item-meta { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+    .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tag {
+      font-size: 11px; padding: 2px 7px; border-radius: 999px;
+      background: rgba(16, 185, 129, 0.14); color: #34d399; font-weight: 700;
+    }
+    .tag.warm { background: rgba(249, 115, 22, 0.16); color: #fdba74; }
+    .tuning-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 12px; }
+    .field label { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 4px; }
+    .field input { width: 100%; }
+    .toast {
+      position: fixed; bottom: 20px; right: 20px; background: #10b981; color: #052e16;
+      padding: 10px 16px; border-radius: 10px; font-weight: 700; font-size: 13px;
+      display: none; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
+    }
+    .muted-empty { font-size: 12.5px; color: var(--muted); padding: 10px 0; }
+    .lock-note { font-size: 12px; color: #fdba74; margin-top: 8px; }
+    .bar-row { display: grid; grid-template-columns: 95px 1fr 64px; gap: 10px; align-items: center; font-size: 12px; }
+    .bar-track { height: 10px; background: #1e293b; border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; background: linear-gradient(90deg, var(--fire1), var(--fire2)); border-radius: 999px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <img src="icons/icon128.png" alt="FastChrome" />
+        <div>
+          <h1>FastChrome Pro</h1>
+          <div class="sub">Tab Workspaces, Encrypted Backup, Kernel RAM Inspector &amp; Per-Site Rules</div>
+        </div>
+      </div>
+      <span class="badge" id="proBadge">Free Preview</span>
+    </header>
+
+    <div class="banner" id="unlockBanner">
+      <div>
+        <h2>Unlock FastChrome Pro ($19 one-time lifetime license)</h2>
+        <p>Save and hibernate entire tab workspaces, sync encrypted backups across Macs, inspect kernel RAM, and set per-site sleep rules.</p>
+      </div>
+      <div class="key-row">
+        <input id="licenseInput" type="text" placeholder="FCPRO-XXXX-XXXX-XXXX" size="24" />
+        <button class="btn btn-fire" id="activateBtn">Activate Key</button>
+        <a class="btn" id="buyBtn" href="https://faalbane.github.io/fastchrome/pro.html" target="_blank" rel="noopener">Get Pro ($19)</a>
+      </div>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="val" id="statRam">-</div><div class="lbl">Live Kernel RAM</div></div>
+      <div class="stat"><div class="val" id="statProcs">-</div><div class="lbl">Chromium Processes</div></div>
+      <div class="stat"><div class="val" id="statAwake">-</div><div class="lbl">Awake Tabs</div></div>
+      <div class="stat"><div class="val" id="statSleeping">-</div><div class="lbl">Sleeping Tabs</div></div>
+    </div>
+
+    <div class="grid">
+      <div>
+        <div class="card">
+          <h3>
+            <span>1-Click Tab Workspaces</span>
+            <button class="btn btn-sm" id="dedupeBtn">Clean Duplicates</button>
+          </h3>
+          <p class="desc">Save your current window into a named workspace, hibernate it down to 0 MB, and restore it asleep anytime.</p>
+          <div class="row">
+            <input id="wsName" type="text" placeholder="Workspace name (e.g. Work, Research)" style="flex:1;" />
+            <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:5px;">
+              <input id="wsHibernate" type="checkbox" checked /> Close tabs after saving
+            </label>
+            <button class="btn btn-fire" id="saveWsBtn">Save Workspace</button>
+          </div>
+          <div class="list" id="wsList"></div>
+          <div class="row" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
+            <button class="btn btn-sm" id="exportBtn">Export Encrypted Backup (.fcpro)</button>
+            <button class="btn btn-sm" id="importBtn">Import Encrypted Backup</button>
+            <input id="importFile" type="file" accept=".fcpro,.json" hidden />
+          </div>
+        </div>
+
+        <div class="card">
+          <h3><span>Open Tabs by Domain</span></h3>
+          <p class="desc">See where your active tabs live and sleep any heavy domain in one click.</p>
+          <div class="list" id="domainList"></div>
+        </div>
+      </div>
+
+      <div>
+        <div class="card">
+          <h3><span>Kernel Memory Breakdown</span><button class="btn btn-sm" id="refreshBtn">Refresh</button></h3>
+          <p class="desc">Real macOS physical footprint (same metric as Activity Monitor) for top Chromium processes.</p>
+          <div class="list" id="procList"></div>
+        </div>
+
+        <div class="card">
+          <h3><span>Per-Site Fast-Sleep Rules (10s)</span></h3>
+          <p class="desc">Domains listed here sleep 10 seconds after you switch away, even inside your hot tab limit (drafts and calls stay protected).</p>
+          <div class="row">
+            <input id="fastHostInput" type="text" placeholder="e.g. x.com, reddit.com" style="flex:1;" />
+            <button class="btn btn-fire btn-sm" id="addFastHostBtn">Add</button>
+          </div>
+          <div class="list" id="fastHostList"></div>
+        </div>
+
+        <div class="card">
+          <h3><span>Custom Sleep Tuning</span></h3>
+          <p class="desc">Fine-tune exact sleep limits and RAM budget.</p>
+          <div class="tuning-grid">
+            <div class="field"><label for="tHot">Hot Tabs (1-20)</label><input id="tHot" type="number" min="1" max="20" /></div>
+            <div class="field"><label for="tGrace">Background Sleep (sec)</label><input id="tGrace" type="number" min="5" max="600" /></div>
+            <div class="field"><label for="tIdle">Idle Sleep (sec)</label><input id="tIdle" type="number" min="15" max="3600" /></div>
+            <div class="field"><label for="tBudget">RAM Budget (MB)</label><input id="tBudget" type="number" min="512" max="8192" step="128" /></div>
+          </div>
+          <button class="btn btn-fire btn-sm" id="saveTuningBtn">Apply Custom Limits</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script src="pro.js"></script>
+</body>
+</html>

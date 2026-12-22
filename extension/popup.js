@@ -30,6 +30,10 @@ async function refresh() {
   document.getElementById("footerStats").textContent =
     `Tabs put to sleep this session: ${st.sleptThisSession}`;
   document.getElementById("statusPill").textContent = st.config.enabled ? "ON" : "PAUSED";
+  const { proLicense } = await chrome.storage.local.get("proLicense");
+  if (proLicense) {
+    document.getElementById("proBtn").textContent = "🔥 Pro Workspaces & Inspector";
+  }
 
   const wlBtn = document.getElementById("whitelistBtn");
   if (!st.currentHost) {
@@ -78,6 +82,11 @@ document.getElementById("updateToggle").addEventListener("change", (e) =>
 document.getElementById("updateBtn").addEventListener("click", () =>
   chrome.tabs.create({ url: "https://github.com/faalbane/fastchrome/releases/latest" })
 );
+
+document.getElementById("proBtn").addEventListener("click", async () => {
+  await chrome.tabs.create({ url: "pro.html" });
+  window.close();
+});
 
 document.getElementById("settingsBtn").addEventListener("click", async () => {
   await chrome.tabs.create({ url: "welcome.html" });

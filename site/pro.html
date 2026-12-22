@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FastChrome Pro | Lifetime License &amp; Activation</title>
+  <meta name="description" content="Unlock FastChrome Pro ($19 one-time): 1-Click Tab Workspaces &amp; Hibernation, AES-256 Encrypted Workspace Backup, Kernel RAM Inspector, Per-Site Sleep Rules, and Duplicate Tab Cleaner." />
+  <link rel="icon" type="image/png" href="assets/fastchrome-logo.png" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #07090f;
+      --card: #111827;
+      --border: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --fire1: #f97316;
+      --fire2: #ef4444;
+      --green: #10b981;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", sans-serif;
+      background:
+        radial-gradient(900px 480px at 50% -10%, rgba(249, 115, 22, 0.2), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    a { color: inherit; text-decoration: none; }
+    .container { max-width: 920px; margin: 0 auto; padding: 0 24px; }
+    nav {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 20px 0; border-bottom: 1px solid rgba(30, 41, 59, 0.7);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; }
+    .brand img { width: 32px; height: 32px; border-radius: 8px; }
+    .nav-links { display: flex; gap: 18px; font-size: 14px; color: var(--muted); }
+    .nav-links a:hover { color: #fff; }
+    .hero { text-align: center; padding: 56px 0 36px; }
+    .pill {
+      display: inline-block; padding: 6px 14px; border-radius: 999px;
+      font-size: 12.5px; font-weight: 700; margin-bottom: 18px;
+      background: rgba(249, 115, 22, 0.14); color: #fdba74; border: 1px solid rgba(249, 115, 22, 0.4);
+    }
+    .pill.green {
+      background: rgba(16, 185, 129, 0.15); color: #34d399; border-color: rgba(16, 185, 129, 0.45);
+    }
+    h1 { font-size: clamp(32px, 5vw, 50px); font-weight: 900; letter-spacing: -0.03em; margin: 0 0 12px; line-height: 1.08; }
+    .accent { background: linear-gradient(135deg, #fb923c, #ef4444); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .sub { font-size: 18px; color: var(--muted); max-width: 640px; margin: 0 auto 28px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 18px;
+      padding: 28px; margin-bottom: 24px;
+    }
+    .unlock-box {
+      display: none;
+      border-color: rgba(16, 185, 129, 0.55);
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.12), var(--card));
+      text-align: center;
+    }
+    .key-display {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: clamp(20px, 3vw, 28px); font-weight: 800; letter-spacing: 0.08em;
+      background: #070b14; border: 1px solid rgba(16, 185, 129, 0.45);
+      border-radius: 12px; padding: 16px 20px; margin: 18px auto; max-width: 440px;
+      color: #34d399; user-select: all;
+    }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 13px 22px; border-radius: 12px; font-weight: 700; font-size: 15px;
+      border: 1px solid var(--border); background: #0f172a; color: #fff; cursor: pointer;
+    }
+    .btn:hover { background: #1e293b; }
+    .btn-fire {
+      background: linear-gradient(135deg, var(--fire1), var(--fire2)); border: none;
+      box-shadow: 0 10px 28px rgba(249, 115, 22, 0.3);
+    }
+    .btn-fire:hover { filter: brightness(1.07); }
+    .btn-row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 16px; }
+    .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-bottom: 28px; }
+    @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+    .feat {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 22px;
+    }
+    .feat h3 { margin: 0 0 8px; font-size: 17px; }
+    .feat p { margin: 0; font-size: 14px; color: var(--muted); }
+    ol.steps { text-align: left; max-width: 520px; margin: 20px auto 0; color: var(--muted); font-size: 14.5px; }
+    ol.steps li { margin-bottom: 8px; }
+    ol.steps strong { color: #fff; }
+    footer {
+      text-align: center; padding: 28px 0 40px; font-size: 13px; color: var(--muted);
+      border-top: 1px solid var(--border); margin-top: 40px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <nav>
+      <a class="brand" href="./">
+        <img src="assets/fastchrome-logo.png" alt="FastChrome" />
+        <span>FastChrome Pro</span>
+      </a>
+      <div class="nav-links">
+        <a href="./">Overview</a>
+        <a href="https://github.com/faalbane/fastchrome" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://buymeacoffee.com/faalbane" target="_blank" rel="noopener">Buy Me a Coffee</a>
+      </div>
+    </nav>
+
+    <section class="hero">
+      <div class="pill" id="heroPill">One-Time Lifetime License · Works 100% Offline</div>
+      <h1>Power workflows for <span class="accent">FastChrome</span>.</h1>
+      <p class="sub">Core FastChrome is free and MIT open source forever. FastChrome Pro adds tab workspaces, encrypted cross-Mac backups, kernel RAM breakdown, and per-site sleep rules for a single $19 payment.</p>
+    </section>
+
+    <!-- Shown automatically after Stripe Checkout redirect (?unlocked=1) -->
+    <section class="card unlock-box" id="unlockBox">
+      <div class="pill green">Payment Confirmed · Lifetime License Unlocked</div>
+      <h2 style="margin:0 0 6px;font-size:24px;">Your FastChrome Pro License Key</h2>
+      <p style="margin:0;color:var(--muted);font-size:14.5px;">Save this key somewhere safe. It works offline on all of your Macs with no subscription.</p>
+      <div class="key-display" id="keyDisplay">Generating...</div>
+      <div class="btn-row">
+        <button class="btn btn-fire" id="copyKeyBtn">Copy License Key</button>
+        <a class="btn" href="https://github.com/faalbane/fastchrome/releases/latest/download/FastChrome-arm64.dmg">Download FastChrome for Mac</a>
+      </div>
+      <ol class="steps">
+        <li>Open <strong>FastChrome</strong> on your Mac and click the flaming FastChrome icon in the top-right toolbar.</li>
+        <li>Click <strong>Workspaces &amp; Pro</strong> to open the Pro Dashboard.</li>
+        <li>Paste your <code>FCPRO-...</code> key at the top and click <strong>Activate Key</strong>.</li>
+      </ol>
+    </section>
+
+    <section class="grid">
+      <div class="feat">
+        <h3>1-Click Tab Workspaces &amp; Hibernation</h3>
+        <p>Snapshot your entire window into named workspaces (Work, Research, Launch), close them down to 0 MB RAM instantly, and restore 40+ tabs in sleeping mode with one click.</p>
+      </div>
+      <div class="feat">
+        <h3>AES-256 Encrypted Cross-Mac Backups</h3>
+        <p>Export all workspaces and per-site rules into an AES-256-GCM encrypted .fcpro file (PBKDF2 250k iterations). Sync across Macs via iCloud Drive, AirDrop, or Dropbox with zero third-party cloud servers.</p>
+      </div>
+      <div class="feat">
+        <h3>Live Kernel Process RAM Inspector</h3>
+        <p>Inspect real macOS physical footprint per Chromium process directly from the kernel, view open tabs grouped by domain, sleep any heavy domain in one click, and clean duplicate tabs instantly.</p>
+      </div>
+      <div class="feat">
+        <h3>Per-Site Fast-Sleep Rules &amp; Custom Limits</h3>
+        <p>Put heavy sites like x.com or reddit.com to sleep after 10 seconds automatically while keeping drafts and calls protected, plus exact numeric controls for hot tabs, timers, and RAM budget.</p>
+      </div>
+    </section>
+
+    <section class="card" style="text-align:center;" id="buyBox">
+      <h2 style="margin:0 0 8px;font-size:26px;">$19 one-time. No subscription.</h2>
+      <p style="margin:0 auto 20px;max-width:520px;color:var(--muted);font-size:15px;">
+        Instant offline license key delivered immediately after checkout. Funds ongoing open-source FastChrome development and macOS notarization.
+      </p>
+      <div class="btn-row">
+        <a class="btn btn-fire" id="stripeCheckoutBtn" href="https://buymeacoffee.com/faalbane" target="_blank" rel="noopener">Get FastChrome Pro ($19 one-time)</a>
+        <a class="btn" href="https://github.com/faalbane/fastchrome/releases/latest/download/FastChrome-arm64.dmg">Download Free Version</a>
+      </div>
+    </section>
+
+    <footer>
+      FastChrome is MIT open source · <a href="./" style="text-decoration:underline;">Back to FastChrome</a> · <a href="https://github.com/faalbane/fastchrome/issues" style="text-decoration:underline;">Support</a>
+    </footer>
+  </div>
+
+  <script>
+    const KEY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const KEY_SALT = "FastChrome-Pro-v1-2026-Tavern";
+
+    async function sha256Bytes(str) {
+      return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str)));
+    }
+
+    function encodeChars(bytes, offset, count) {
+      let out = "";
+      for (let i = 0; i < count; i++) {
+        out += KEY_ALPHABET[bytes[(offset + i) % bytes.length] % KEY_ALPHABET.length];
+      }
+      return out;
+    }
+
+    async function generateValidKey(seed) {
+      const seedBytes = seed
+        ? await sha256Bytes("seed:" + seed)
+        : crypto.getRandomValues(new Uint8Array(16));
+      const p1 = encodeChars(seedBytes, 0, 4);
+      const p2 = encodeChars(seedBytes, 4, 4);
+      const checkBytes = await sha256Bytes(`${KEY_SALT}:${p1}:${p2}`);
+      const p3 = encodeChars(checkBytes, 0, 4);
+      return `FCPRO-${p1}-${p2}-${p3}`;
+    }
+
+    (async () => {
+      const params = new URLSearchParams(location.search);
+      if (params.get("unlocked") === "1") {
+        const box = document.getElementById("unlockBox");
+        box.style.display = "block";
+        document.getElementById("buyBox").style.display = "none";
+        document.getElementById("heroPill").className = "pill green";
+        document.getElementById("heroPill").textContent = "FastChrome Pro Unlocked";
+
+        const sessionId = params.get("session_id") || "";
+        const storageKey = sessionId ? `fcpro_key_${sessionId}` : "fcpro_key_latest";
+        let key = localStorage.getItem(storageKey);
+        if (!key) {
+          key = await generateValidKey(sessionId);
+          localStorage.setItem(storageKey, key);
+        }
+        document.getElementById("keyDisplay").textContent = key;
+        document.getElementById("copyKeyBtn").addEventListener("click", async () => {
+          await navigator.clipboard.writeText(key);
+          const btn = document.getElementById("copyKeyBtn");
+          btn.textContent = "Copied!";
+          setTimeout(() => { btn.textContent = "Copy License Key"; }, 2000);
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

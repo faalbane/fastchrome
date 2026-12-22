@@ -63,6 +63,8 @@ const ENGINE_FILES: &[(&str, &[u8])] = &[
     ("background.js", include_bytes!("../extension/background.js")),
     ("popup.html", include_bytes!("../extension/popup.html")),
     ("popup.js", include_bytes!("../extension/popup.js")),
+    ("pro.html", include_bytes!("../extension/pro.html")),
+    ("pro.js", include_bytes!("../extension/pro.js")),
     ("welcome.html", include_bytes!("../extension/welcome.html")),
     ("welcome.js", include_bytes!("../extension/welcome.js")),
     ("turbo_rules.json", include_bytes!("../extension/turbo_rules.json")),

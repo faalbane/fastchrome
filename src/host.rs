@@ -65,8 +65,28 @@ fn handle(msg: &Value, dir: &Path) -> Result<(Value, bool)> {
     let text = |key: &str| msg[key].as_str().ok_or_else(|| format!("missing {key}"));
     match msg["cmd"].as_str().unwrap_or_default() {
         "stats" => {
-            let tree = memory::tree(parent_id());
-            Ok((json!({"physMb": tree.bytes / (1024 * 1024), "processes": tree.processes}), false))
+            let root = parent_id();
+            let tree = memory::tree(root);
+            let breakdown: Vec<Value> = tree
+                .per_pid
+                .iter()
+                .take(12)
+                .map(|&(pid, bytes)| {
+                    json!({
+                        "pid": pid,
+                        "role": if pid == root { "browser" } else { "process" },
+                        "mb": bytes / (1024 * 1024),
+                    })
+                })
+                .collect();
+            Ok((
+                json!({
+                    "physMb": tree.bytes / (1024 * 1024),
+                    "processes": tree.processes,
+                    "breakdown": breakdown,
+                }),
+                false,
+            ))
         }
         "profiles" => {
             Ok((json!({"profiles": import::scan(&launch::home()), "flamesTheme": launch::theme_wanted(dir)}), false))

@@ -29,7 +29,7 @@ jobs:
       - name: Assemble static site bundle
         run: |
           mkdir -p _site/assets
-          cp site/index.html _site/index.html
+          cp -R site/. _site/
           cp assets/fastchrome-logo.png _site/assets/fastchrome-logo.png
           touch _site/.nojekyll
       - uses: actions/configure-pages@v5

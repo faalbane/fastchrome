@@ -4,6 +4,7 @@
 pub struct Tree {
     pub bytes: u64,
     pub processes: usize,
+    pub per_pid: Vec<(u32, u64)>,
 }
 
 /// Sums `root` and its descendants, leaving out this process (Chromium is our parent when we are
@@ -20,8 +21,10 @@ pub fn tree(root: u32) -> Tree {
         if let Some(bytes) = sys::footprint(pid) {
             total.bytes += bytes;
             total.processes += 1;
+            total.per_pid.push((pid, bytes));
         }
     }
+    total.per_pid.sort_by(|a, b| b.1.cmp(&a.1));
     total
 }
 

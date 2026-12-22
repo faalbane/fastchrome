@@ -16,11 +16,21 @@ const DEFAULT_CONFIG = {
   skipAudible: true,
   protectUnsavedForms: true,
   whitelist: [],
+  fastSleepHosts: [],
 };
 
 // Settings the user can change from the popup. Everything else always comes from config.json,
 // which the launcher rewrites on every start, so CLI flags and profile changes take effect.
-const USER_KEYS = ["whitelist", "turboBlocker", "updateCheck", "hotTabLimit", "graceSeconds", "idleDiscardSeconds"];
+const USER_KEYS = [
+  "whitelist",
+  "fastSleepHosts",
+  "turboBlocker",
+  "updateCheck",
+  "hotTabLimit",
+  "graceSeconds",
+  "idleDiscardSeconds",
+  "ramBudgetMb",
+];
 const NATIVE_HOST = "dev.fastchrome.host";
 const INSPECT_TIMEOUT_MS = 1500;
 const INSPECT_AT_ONCE = 4;
@@ -235,11 +245,23 @@ function isProtectedTab(tab, cfg, visibleSplits) {
 // ---------------------------------------------------------------- sweeping
 
 // Starts FastChrome's native helper for a few milliseconds; nothing stays running in between.
-async function queryLiveRamMb() {
+async function queryLiveStats() {
   try {
-    return (await chrome.runtime.sendNativeMessage(NATIVE_HOST, { cmd: "stats" })).physMb ?? null;
+    return (await chrome.runtime.sendNativeMessage(NATIVE_HOST, { cmd: "stats" })) || null;
   } catch (_) {
     return null; // plain Chromium with only the extension loaded
+  }
+}
+
+async function queryLiveRamMb() {
+  return (await queryLiveStats())?.physMb ?? null;
+}
+
+function hostOf(url) {
+  try {
+    return url && URL.canParse(url) ? new URL(url).hostname : "";
+  } catch (_) {
+    return "";
   }
 }
 
@@ -257,7 +279,14 @@ function pickCandidates(tabs, canSleep, cfg, recency, now, ramOverBudget, forceA
   const idleMs = Math.max(5, cfg.idleDiscardSeconds) * 1000;
   // Someone going back and forth between a few tabs should not have to wait for any of them.
   const graceMs = Math.min(idleMs, ramOverBudget ? NEW_TAB_GRACE_MS : cfg.graceSeconds * 1000);
+  const fastHosts = cfg.fastSleepHosts || [];
+  const isFastHost = (t) => {
+    if (!fastHosts.length) return false;
+    const h = hostOf(t.url);
+    return fastHosts.some((d) => h === d || h.endsWith(`.${d}`));
+  };
   const dueAt = (t, i) => {
+    if (isFastHost(t)) return lastUse(t, recency) + 10_000;
     if (i < excess - 2 * hotCap) return 0; // three times the limit is enough, however recent they are
     return lastUse(t, recency) + (i < excess ? graceMs : idleMs);
   };
@@ -482,6 +511,54 @@ async function handleMessage(msg) {
     }
     case "GET_RAM":
       return queryLiveRamMb();
+    case "GET_STATS":
+      return queryLiveStats();
+    case "SLEEP_DOMAIN": {
+      const target = String(msg.host || "").toLowerCase();
+      if (!target) return { discarded: 0 };
+      const tabs = await chrome.tabs.query({});
+      let discarded = 0;
+      for (const t of tabs) {
+        if (t.active || t.discarded || t.pinned || t.audible) continue;
+        if (hostOf(t.url).toLowerCase() !== target) continue;
+        try {
+          if (cfg.protectUnsavedForms && (await reasonToStayAwake(t.id))) continue;
+          await chrome.tabs.discard(t.id);
+          discarded += 1;
+        } catch (_) {}
+      }
+      if (discarded > 0) {
+        sleptThisSession += discarded;
+        await chrome.storage.session.set({ sleptThisSession });
+        await updateBadge();
+      }
+      return { discarded };
+    }
+    case "DEDUPE_TABS": {
+      const tabs = await chrome.tabs.query({});
+      const keep = new Map();
+      const toClose = [];
+      for (const t of tabs) {
+        if (!t.url || !/^https?:/.test(t.url)) continue;
+        const prev = keep.get(t.url);
+        if (!prev) {
+          keep.set(t.url, t);
+          continue;
+        }
+        // Prefer active, pinned, or more recently accessed tab
+        const prevScore = (prev.active ? 4 : 0) + (prev.pinned ? 2 : 0);
+        const curScore = (t.active ? 4 : 0) + (t.pinned ? 2 : 0);
+        if (curScore > prevScore || (curScore === prevScore && (t.lastAccessed || 0) > (prev.lastAccessed || 0))) {
+          if (!prev.pinned) toClose.push(prev.id);
+          keep.set(t.url, t);
+        } else if (!t.pinned) {
+          toClose.push(t.id);
+        }
+      }
+      if (toClose.length) await chrome.tabs.remove(toClose).catch(() => {});
+      await updateBadge();
+      return { closed: toClose.length };
+    }
     case "HIBERNATE_NOW":
       return sweepTabs(true);
     case "UPDATE_CONFIG":
