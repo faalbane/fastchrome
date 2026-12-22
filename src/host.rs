@@ -16,7 +16,7 @@ use crate::{Result, import, launch, memory};
 
 pub const NAME: &str = "dev.fastchrome.host";
 /// Follows from the `key` in extension/manifest.json.
-const ENGINE_ID: &str = "oedomjkkbomffeiibpkncbdoajcjijpg";
+pub const ENGINE_ID: &str = "oedomjkkbomffeiibpkncbdoajcjijpg";
 pub const ORIGIN: &str = "chrome-extension://oedomjkkbomffeiibpkncbdoajcjijpg/";
 /// Set by the launcher, inherited by Chromium, read back here.
 pub const ENV_PROFILE_DIR: &str = "FASTCHROME_PROFILE_DIR";

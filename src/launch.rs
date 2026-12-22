@@ -85,6 +85,7 @@ const NO_THEME_MARKER: &str = ".fastchrome_no_theme";
 const THEME_APPLIED_MARKER: &str = ".fastchrome_theme_applied";
 const WELCOMED_MARKER: &str = ".fastchrome_onboarded";
 const PREFS_MARKER: &str = ".fastchrome_prefs_v2";
+const PINNED_MARKER: &str = ".fastchrome_pinned_v1";
 
 struct Options {
     level: &'static Level,
@@ -421,6 +422,7 @@ fn install_engine(dir: &Path) -> Result<()> {
 fn prepare(dir: &Path, opts: &Options) -> Result<()> {
     import::apply_staged(dir)?;
     seed_preferences(dir)?;
+    pin_engine_once(dir)?;
 
     install_engine(&engine_dir(dir))?;
     // Chromium writes a cache next to the theme's manifest, so it cannot live in the signed app.
@@ -482,6 +484,45 @@ pub fn write_file(path: &Path, bytes: &[u8]) -> Result<()> {
 
 pub fn read_json(path: &Path) -> Option<Value> {
     serde_json::from_slice(&fs::read(path).ok()?).ok()
+}
+
+/// Pin FastChrome's live RAM toolbar pill once per profile so users see live memory savings immediately.
+/// Users can still unpin it anytime; the marker ensures we never re-pin over their choice.
+fn pin_engine_once(dir: &Path) -> Result<()> {
+    let marker = dir.join(PINNED_MARKER);
+    if marker.exists() {
+        return Ok(());
+    }
+    let prefs_path = dir.join("Default/Preferences");
+    let mut prefs = match read_json(&prefs_path) {
+        Some(old) => old,
+        None if prefs_path.exists() => return Ok(()),
+        None => json!({}),
+    };
+    let mut pinned = prefs
+        .pointer("/extensions/pinned_extensions")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    if !pinned.iter().any(|v| v.as_str() == Some(host::ENGINE_ID)) {
+        pinned.insert(0, json!(host::ENGINE_ID));
+    }
+    set_path(&mut prefs, &["extensions", "pinned_extensions"], Value::Array(pinned));
+    write_file(&prefs_path, serde_json::to_string(&prefs)?.as_bytes())?;
+    write_file(&marker, b"")
+}
+
+fn set_path(root: &mut Value, path: &[&str], value: Value) {
+    let mut cur = root;
+    for &key in &path[..path.len() - 1] {
+        if !cur.is_object() {
+            *cur = json!({});
+        }
+        cur = cur.as_object_mut().expect("object").entry(key).or_insert_with(|| json!({}));
+    }
+    if let Some(obj) = cur.as_object_mut() {
+        obj.insert((*path.last().expect("non-empty")).to_string(), value);
+    }
 }
 
 /// Starting values for a new profile. Written once: after that the settings belong to the user.
