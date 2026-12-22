@@ -21,23 +21,23 @@ jobs:
           - {kind: everyday, machine: 1}
           - {kind: everyday, machine: 2}
           - {kind: speedometer, machine: 1}
-          - {kind: memory, machine: 1, args: "--only 'FastChrome,Safari,Chrome'"}
-          - {kind: memory, machine: 2, args: "--only 'Edge,Firefox,Brave'"}
-          - {kind: memory, machine: 3, args: "--only 'Opera,Helium,LibreWolf,DuckDuckGo'"}
-          - {kind: everyday, machine: variants, args: "--only FastChrome --variant 'prerender --enable-features=Prerender2' --variant 'bookmarks --enable-features=BookmarkTriggerForPrefetch,OmniboxSearchPrefetchOnEnterKeyDown'"}
+          # Memory takes ten minutes per browser. FastChrome runs on every machine, to show they agree.
+          - {kind: memory, machine: 1, only: "FastChrome,Safari,Chrome", casks: "google-chrome"}
+          - {kind: memory, machine: 2, only: "FastChrome,Edge,Firefox,Brave", casks: "microsoft-edge firefox brave-browser"}
+          - {kind: memory, machine: 3, only: "FastChrome,Opera,Helium,LibreWolf,DuckDuckGo", casks: "opera helium-browser librewolf duckduckgo"}
     steps:
       - uses: actions/checkout@v4
       - name: Install the browsers
         run: |
           export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
           brew update --quiet
-          apps="ungoogled-chromium google-chrome microsoft-edge firefox brave-browser opera helium-browser librewolf duckduckgo"
+          apps="ungoogled-chromium ${{ matrix.casks || 'google-chrome microsoft-edge firefox brave-browser opera helium-browser librewolf duckduckgo' }}"
           echo $apps | xargs -n1 -P6 brew fetch --cask > /dev/null 2>&1 || true
           for app in $apps; do
             brew install --cask --force "$app" > /dev/null 2>&1 || echo "::warning::$app did not install"
           done
           for app in Chromium "Google Chrome" "Microsoft Edge" Firefox "Brave Browser" Opera Helium LibreWolf DuckDuckGo; do
-            sudo xattr -dr com.apple.quarantine "/Applications/$app.app" || true
+            sudo xattr -dr com.apple.quarantine "/Applications/$app.app" 2> /dev/null || true
           done
           for i in $(seq -w 0 40); do echo "127.0.0.1 app-$i.localhost"; done | sudo tee -a /etc/hosts > /dev/null
           for app in /Applications/[!X]*.app; do echo "$(basename "$app") $(defaults read "$app/Contents/Info" CFBundleShortVersionString)"; done | tee versions.txt
@@ -47,7 +47,7 @@ jobs:
         run: git clone -q --depth 1 -b release/3.1 https://github.com/WebKit/Speedometer speedometer
       - run: >
           python3 benchmarks/everyday.py ${{ matrix.kind }}
-          --rounds ${{ matrix.kind == 'everyday' && 4 || matrix.kind == 'memory' && 1 || 2 }} ${{ matrix.args }}
+          --rounds ${{ matrix.kind == 'everyday' && 4 || matrix.kind == 'memory' && 1 || 2 }} ${{ matrix.only && format('--only {0}', matrix.only) || '' }}
           ${{ matrix.kind == 'speedometer' && '--speedometer-dir speedometer' || '' }}
           --screenshots shots --out result.json
       - if: always()

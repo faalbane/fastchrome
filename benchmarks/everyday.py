@@ -209,6 +209,7 @@ class Point(ctypes.Structure):
 
 events.CGEventCreateMouseEvent.restype = ctypes.c_void_p
 events.CGEventCreateMouseEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint32, Point, ctypes.c_uint32]
+events.CGEventSetIntegerValueField.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_int64]
 DISPLAY = events.CGMainDisplayID()
 CENTRE = (events.CGDisplayPixelsWide(DISPLAY) / 2, events.CGDisplayPixelsHigh(DISPLAY) / 2)
 
@@ -241,6 +242,8 @@ def type_text(text: str, gap: float) -> None:
 def mouse(kind: int) -> None:
     """1 = press, 2 = let go, 5 = move, all in the middle of the screen."""
     ev = events.CGEventCreateMouseEvent(None, kind, Point(*CENTRE), 0)
+    if kind != 5:
+        events.CGEventSetIntegerValueField(ev, 1, 1)  # a single click; browsers ignore a press without a count
     events.CGEventPost(0, ev)
     events.CFRelease(ev)
 
@@ -382,7 +385,9 @@ def everyday(app: App, srv: Pages, out: dict[str, list[float]], run: str) -> Non
 
 
 def memory(app: App, srv: Pages, out: dict[str, list[float]], run: str) -> None:
-    """Opens pages one after another like a morning's work, then leaves the browser alone for a moment."""
+    """Opens pages one after another like a morning's work. Reads memory soon after the last one, and
+    again once the browser had time to put tabs to sleep or clean up. FastChrome starts after two
+    minutes, others may take longer. Then goes back to an old tab, which is where sleeping costs time."""
     count = 0
     for want in (1, 10, 30):
         while count < want:
@@ -393,8 +398,15 @@ def memory(app: App, srv: Pages, out: dict[str, list[float]], run: str) -> None:
                 srv.wait(painted(page), 20)
             count += 1
             time.sleep(1)
-        time.sleep(150)  # long enough for browsers that put tabs to sleep, or clean up after themselves
-        out[f"{want} tabs"].append(app.memory_mb())
+        time.sleep(20)
+        out[f"{want} tabs, busy"].append(app.memory_mb())
+        time.sleep(130)
+        out[f"{want} tabs, at rest"].append(app.memory_mb())
+    srv.forget()
+    start = time.perf_counter()
+    press("3", cmd=True)
+    with contextlib.suppress(TimeoutError):
+        out["back to an old tab"].append((srv.wait(lambda what, _: what in ("shown", "painted"), 20)[0] - start) * 1000)
 
 
 def speedometer(app: App, srv: Pages, out: dict[str, list[float]], run: str) -> None:
@@ -410,7 +422,7 @@ def speedometer(app: App, srv: Pages, out: dict[str, list[float]], run: str) -> 
 
 KINDS: dict[str, tuple[Callable[..., None], list[str]]] = {
     "everyday": (everyday, ["launch", "link", "new tab", "switch", "page load", "click a link", "favourite site"]),
-    "memory": (memory, ["1 tabs", "10 tabs", "30 tabs"]),
+    "memory": (memory, [f"{n} tabs, {when}" for n in (1, 10, 30) for when in ("busy", "at rest")] + ["back to an old tab"]),
     "speedometer": (speedometer, ["speedometer"]),
 }
 

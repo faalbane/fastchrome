@@ -275,8 +275,10 @@ function pickCandidates(tabs, canSleep, cfg, recency, now, ramOverBudget, forceA
 // Comes back when the next tab is due, or never if none is left that could sleep. Chromium keeps
 // this worker's process (15 MB) for 30 seconds after every event, so waking for nothing is not free.
 async function planNextSweep(waitMs) {
-  await chrome.alarms.clear("fastchrome-sweep");
-  if (waitMs === null) return;
+  if (waitMs === null) {
+    await chrome.alarms.clear("fastchrome-sweep");
+    return;
+  }
   // Alarms need 30 seconds. For less there is a timer, with the alarm behind it in case Chromium
   // stops this worker first.
   if (waitMs < 30_000) scheduleSweep(Math.max(1000, waitMs));
@@ -303,6 +305,8 @@ async function runSweep(forceAllInactive, now) {
     await planNextSweep(null);
     return { discardedNow: 0 };
   }
+  // In case Chromium stops this worker before the sweep is over.
+  await chrome.alarms.create("fastchrome-sweep", { when: Date.now() + RAM_CHECK_MS });
   const ramMb = forceAllInactive ? null : await queryLiveRamMb();
   const ramOverBudget = ramMb !== null && ramMb > cfg.ramBudgetMb;
   const { candidates, nextDue } = pickCandidates(tabs, canSleep, cfg, recency, now, ramOverBudget, forceAllInactive);
@@ -347,11 +351,18 @@ function sweepTabs(forceAllInactive = false, now = undefined) {
   return run;
 }
 
-let pendingSweepTimer = null;
+let pendingSweep = null;
 
+// Only ever brings the next sweep forward: a page that keeps reloading must not put it off forever.
 function scheduleSweep(delayMs) {
-  clearTimeout(pendingSweepTimer);
-  pendingSweepTimer = setTimeout(() => sweepTabs(false), delayMs);
+  const at = Date.now() + delayMs;
+  if (pendingSweep && pendingSweep.at <= at) return;
+  clearTimeout(pendingSweep?.timer);
+  const timer = setTimeout(() => {
+    pendingSweep = null;
+    sweepTabs(false);
+  }, delayMs);
+  pendingSweep = { at, timer };
 }
 
 async function updateBadge() {
@@ -376,9 +387,15 @@ function isNewer(candidate, current) {
   return i >= 0 && a[i] > (b[i] ?? 0);
 }
 
+// The launcher adds a fourth part to `version`; see install_engine in src/launch.rs.
+function ownVersion() {
+  const { version, version_name } = chrome.runtime.getManifest();
+  return version_name ?? version;
+}
+
 async function availableUpdate() {
   const { latestVersion } = await chrome.storage.local.get("latestVersion");
-  return latestVersion && isNewer(latestVersion, chrome.runtime.getManifest().version) ? latestVersion : null;
+  return latestVersion && isNewer(latestVersion, ownVersion()) ? latestVersion : null;
 }
 
 async function checkForUpdate() {
@@ -419,12 +436,18 @@ chrome.tabs.onActivated.addListener(async ({ tabId, windowId }) => {
 });
 
 chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
-  // Sound just stopped, or a page just finished loading: start its idle clock now.
-  if (changeInfo.audible === false || (changeInfo.status === "complete" && !tab.discarded)) {
-    await touch(tabId);
+  if (changeInfo.audible === false) {
+    await touch(tabId); // the sound just stopped, so its idle clock starts now
     scheduleSweep(1000);
+  } else if (changeInfo.pinned === false || changeInfo.autoDiscardable) {
+    scheduleSweep(1000);
+  } else if (changeInfo.status === "complete" && !tab.active && !tab.discarded) {
+    // Opened in the background and now loaded. Pages that refresh a frame report this again and
+    // again, which must neither restart their clock nor cause a sweep each time.
+    const isNew = !(await loadRecency()).lastSeen[tabId];
+    if (isNew) await touch(tabId);
+    if (isNew || !(await chrome.alarms.get("fastchrome-sweep"))) scheduleSweep(NEW_TAB_GRACE_MS);
   }
-  if (changeInfo.pinned === false || changeInfo.autoDiscardable) scheduleSweep(1000);
 });
 
 chrome.tabs.onRemoved.addListener(updateBadge);

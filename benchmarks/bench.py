@@ -109,7 +109,7 @@ def measure_wake(srv: WorkloadServer, samples: int) -> dict[str, Any]:
     asleep, awake = [], []
     with Browser(fastchrome_command("--hot-tabs", "50", "--idle-sec", "9999"), srv.url_for_tab(1)) as b:
         engine = b.attach(wait_for(
-            lambda: next((t["targetId"] for t in b.targets("service_worker") if t["url"].endswith("/background.js")
+            lambda: next((t["targetId"] for t in b.targets("service_worker") if "/background" in t["url"]
                           and b.js(b.attach(t["targetId"]), "typeof sweepTabs") == "function"), None), "the engine", 20))
         for i in range(2, 4):
             b.until(b.attach(b.new_tab(srv.url_for_tab(i))), APP_READY)

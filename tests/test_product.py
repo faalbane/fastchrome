@@ -14,6 +14,7 @@ import json
 import os
 import platform
 import re
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -42,8 +43,7 @@ PAGES = {
                     "d.addEventListener('input', () => { text += d.value; d.value = '' })</script>",
     "/watching": "<canvas id=c></canvas><video id=v muted autoplay></video>"
                  "<script>c.getContext('2d'); onload = () => { v.srcObject = c.captureStream() }</script>",
-    "/links": "<a id=next href='/plain'>next</a><p><a id=out href='/LogOut?now'>log out</a>"
-              "<p><a id=act href='/plain?act' onclick='1'>act</a>",
+    "/chatty": "<iframe id=f></iframe><script>setInterval(() => { f.src = '/plain?' + Date.now() }, 400)</script>",
     "/plain": "<title>plain</title><p>plain page</p>",
     # What React does to every controlled input: mirror `value` into `defaultValue` on each keystroke.
     "/react-form": (
@@ -70,8 +70,6 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         return
 
     def do_GET(self) -> None:  # noqa: N802
-        if self.headers.get("Sec-Purpose"):
-            self.server.fetched_early.append(self.path)  # type: ignore[attr-defined]
         body = PAGES.get(self.path.split("?")[0], "<title>x</title>").encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
@@ -80,25 +78,20 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
-class _Server(QuietHTTPServer):
-    fetched_early: list[str] = []
-
-
 class Product(Browser):
     """FastChrome on a fresh profile, plus a local website to visit."""
 
     # By default nothing sleeps on its own, so only a test's own sweeps discard anything.
     def __init__(self, idle_sec: int = 3600, hot_tabs: int = 4, extra: list[str] | None = None,
-                 env: dict[str, str] | None = None) -> None:
-        self.srv = _Server(("127.0.0.1", 0), _Handler)
-        self.srv.fetched_early = []
+                 env: dict[str, str] | None = None, profile: str | None = None) -> None:
+        self.srv = QuietHTTPServer(("127.0.0.1", 0), _Handler)
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.base = f"http://localhost:{self.srv.server_address[1]}"
         self.sessions: dict[str, str] = {}
         limits = ["--idle-sec", str(idle_sec), "--hot-tabs", str(hot_tabs), "--ram-limit", "1000000"]
         super().__init__(
             fastchrome_command(*limits, "--use-fake-device-for-media-stream", "--use-mock-keychain", *(extra or [])),
-            env=env,
+            env=env, profile=profile,
         )
         self.engine("1")
 
@@ -112,7 +105,7 @@ class Product(Browser):
 
         def worker() -> str | None:
             for t in self.targets("service_worker"):
-                if t["url"] == ENGINE_URL + "background.js":
+                if t["url"].startswith(ENGINE_URL + "background"):
                     with_session = self.attach(t["targetId"])
                     try:
                         if self.js(with_session, "typeof sweepTabs") == "function":
@@ -318,6 +311,14 @@ class TestWhichTabsSleep(unittest.TestCase):
         self.assertIn("/plain?middle", b.asleep())
         self.assertNotIn("/plain?oldest", b.asleep())
 
+    def test_a_page_that_keeps_refreshing_a_frame_changes_nothing(self) -> None:
+        """Such a page must neither hold up the other tabs' sleep nor stay awake itself."""
+        b = Product(hot_tabs=1, idle_sec=5)
+        self.addCleanup(b.close)
+        for path in ("/chatty?behind", "/plain", "/chatty?front"):
+            b.open(path)
+        wait_for(lambda: b.asleep() == ["/chatty?behind", "/plain"], "both tabs to sleep", 25, gap=1)
+
     def test_leaving_a_tab_starts_its_clock(self) -> None:
         """Reading a page for longer than the idle limit must not make it sleep the moment you leave."""
         b = Product(idle_sec=5)
@@ -334,31 +335,6 @@ class TestSpeed(unittest.TestCase):
     def setUp(self) -> None:
         self.b = Product()
         self.addCleanup(self.b.close)
-
-    def test_a_link_is_fetched_when_pressed_and_not_before(self) -> None:
-        fetched = self.b.srv.fetched_early
-        s = self.b.session(self.b.open("/links"))
-
-        def on(link: str, *kinds: str) -> None:
-            x, y = self.b.js(s, f"(({{x, y}}) => [x + 4, y + 4])({link}.getBoundingClientRect())")
-            for kind in kinds:
-                button = {} if kind == "mouseMoved" else {"button": "left", "clickCount": 1}
-                self.b.cdp.call("Input.dispatchMouseEvent", {"type": kind, "x": x, "y": y, **button}, s)
-
-        for link in ("next", "out", "act"):
-            on(link, "mouseMoved")
-            time.sleep(0.4)
-        self.assertEqual(fetched, [])
-        # Pressed and let go somewhere else: no click, so logging out must not have happened.
-        for link in ("out", "act"):
-            on(link, "mousePressed")
-            on("next", "mouseMoved", "mouseReleased")
-        time.sleep(0.4)
-        self.assertEqual(fetched, [])
-        on("next", "mousePressed")
-        wait_for(lambda: fetched == ["/plain"], "the link to be fetched")
-        on("next", "mouseReleased")
-        self.b.until(s, "location.pathname === '/plain'")
 
     def test_the_engine_sets_no_alarm_when_nothing_can_sleep(self) -> None:
         def alarm() -> Any:
@@ -499,10 +475,32 @@ class TestLauncher(unittest.TestCase):
 
 @needs_browser
 class TestUpdateNotice(unittest.TestCase):
+    def test_an_update_replaces_the_running_engine(self) -> None:
+        """Chromium prefers the background script it already knows, even if the file has changed."""
+        old = (REPO_ROOT / "extension/background.js").read_text() + "\nself.OLD = true;\n"
+        manifest = json.loads((REPO_ROOT / "extension/manifest.json").read_text())
+        for version, worker in (("0.6.0", "background.js"), ("0.6.0.1", "background-0123456789abcdef.js")):
+            with self.subTest(worker), tempfile.TemporaryDirectory(prefix="fastchrome-run-", ignore_cleanup_errors=True) as tmp:
+                engine = Path(tmp) / "FastChromeEngine"
+                shutil.copytree(REPO_ROOT / "extension", engine)
+                (engine / "background.js").rename(engine / worker)
+                (engine / worker).write_text(old)
+                (engine / "manifest.json").write_text(json.dumps(
+                    {**manifest, "version": version, "background": {"service_worker": worker}}))
+                with Browser([CHROMIUM, f"--load-extension={engine}", "--use-mock-keychain"], profile=tmp) as before:
+                    wait_for(lambda: before.targets("service_worker"), "the old engine", 20)
+                    time.sleep(3)  # Chromium writes down which script it has
+                b = Product(profile=tmp)
+                try:
+                    self.assertEqual(b.engine("typeof OLD"), "undefined")
+                    self.assertEqual([p.name for p in engine.glob("background*")], [b.engine("location.pathname").strip("/")])
+                finally:
+                    b.close()
+
     def test_shows_newer_releases_only(self) -> None:
         b = Product()
         self.addCleanup(b.close)
-        current = b.engine("chrome.runtime.getManifest().version")
+        current = b.engine("ownVersion()")
         self.assertEqual(current, re.findall(r'^version = "(.+)"', (REPO_ROOT / "Cargo.toml").read_text(), re.M)[0])
         for latest, expected in [("0.10.0", "0.10.0"), ("99.0", "99.0"), (current, None), ("0.5.9", None)]:
             shown = b.engine(f"chrome.storage.local.set({{latestVersion: {json.dumps(latest)}}}).then(availableUpdate)")

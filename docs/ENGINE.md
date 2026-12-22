@@ -47,16 +47,17 @@ plain Chromium 138 to 140 MB. FastChrome now takes 125 MB. What went:
 
 The spare renderer process (12 MB) stays, because it makes new tabs faster.
 
-## Links are fetched on press
+## Loading before you ask
 
-Chromium normally asks for a page when the mouse button comes up. FastChrome asks when it goes down,
-through Chromium's own speculation rules (`AutoSpeculationRules`). On a server that takes 150 ms to
-answer and a 90 ms press, a click took 110 ms instead of 217 ms, and Chrome took 212 ms. Sites that
-bring their own rules keep them.
+**Kept: Chromium's own prerendering** (`Prerender2`), which 0.6 had turned off. When you type the
+address of a site you visit often, Chromium loads it while you are still typing. On the comparison
+machines that took such a page from 292 ms to 51 ms after Return. Chrome does the same.
 
-It only covers links within the same site, and leaves out downloads, `nofollow`, links with a script
-attached, and addresses that look like an action, such as logging out or deleting. Fetching on hover
-would win more, but it asks for pages nobody clicked.
+**Tried and dropped: fetching links when the mouse button goes down**, 90 ms before it comes up. It
+halved the time a click takes, from 217 ms to 110 ms. But a page's script often steps in on the click
+itself, to ask "Delete this?" for example, and by then the link has already been fetched. In our tests
+that moved a WordPress post to the trash after the user had let go somewhere else, and counted a "like"
+twice. No list of addresses to skip is complete, so it is not worth the 100 ms.
 
 ## Flags that needed no measurement
 

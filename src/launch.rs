@@ -1,6 +1,7 @@
 //! Prepares a profile directory and hands the process over to Chromium.
 
 use std::fs::{self, File};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::process::CommandExt;
@@ -48,41 +49,14 @@ const FLAGS: [&str; 10] = [
     // started a 15 MB process on every launch.
     "--disable-component-extensions-with-background-pages",
 ];
-/// Prerender2: loads whole pages the user may never open.
 /// OptimizationHints, MediaRouter: background traffic to Google and to the local network.
 /// WebUIOmnibox*: draws the address bar's suggestions with a hidden web page (16 MB, always there)
 /// instead of the built-in list.
 const DISABLED_FEATURES: &str =
-    "Prerender2,OptimizationHints,MediaRouter,WebUIOmniboxPopup,WebUIOmniboxAimPopup,WebUIOmniboxFullPopup";
+    "OptimizationHints,MediaRouter,WebUIOmniboxPopup,WebUIOmniboxAimPopup,WebUIOmniboxFullPopup";
 /// Keep one page per tab for the Back button instead of six. Back takes 24 ms instead of 53 ms
 /// with none; the first page costs 44 MB and each further one the same again.
 const ENABLED_FEATURES: &str = "BackForwardCacheSize:cache_size/1";
-
-/// Speculation rules for every site that does not bring its own: start fetching a link of the same
-/// site when the mouse button goes down on it. People let go about 90 ms later, and that much is won.
-/// Pressing is clicking, so nothing is fetched on a hunch; links that do something are left out in
-/// case the user slides off them.
-fn fetch_on_press() -> String {
-    let acts = ["logout", "log-out", "signout", "sign-out", "logoff", "delete", "remove", "unsubscribe"]
-        .map(|word| format!("[href*='{word}'i]"))
-        .join(",");
-    let rules = json!({"prefetch": [{
-        "source": "document",
-        "eagerness": "conservative",
-        "where": {"and": [
-            {"href_matches": "/*"},
-            {"not": {"selector_matches": format!("[download],[rel~='nofollow'],[onclick],{acts}")}},
-        ]},
-    }]});
-    let config = json!({"url_match_pattern_to_speculation_rules": {"http*://*": rules.to_string()}});
-    // Chromium undoes percent-encoding here, but not for spaces: the JSON must not contain any.
-    let encoded: String = config
-        .to_string()
-        .bytes()
-        .map(|b| if b.is_ascii_alphanumeric() { char::from(b).to_string() } else { format!("%{b:02X}") })
-        .collect();
-    format!("AutoSpeculationRules:config/{encoded}")
-}
 
 const ENGINE_FILES: &[(&str, &[u8])] = &[
     ("manifest.json", include_bytes!("../extension/manifest.json")),
@@ -290,7 +264,7 @@ fn chromium_args(dir: &Path, opts: &Options) -> Vec<String> {
     let mut extensions: Vec<String> = extensions.iter().map(|p| p.display().to_string()).collect();
 
     // Chromium honours only the last of each of these lists, so merge the user's into ours.
-    let mut enabled = vec![ENABLED_FEATURES.to_string(), fetch_on_press()];
+    let mut enabled = vec![ENABLED_FEATURES.to_string()];
     let mut disabled: Vec<String> = DISABLED_FEATURES.split(',').map(String::from).collect();
     let mut rest = vec![];
     let ours = [engine_dir(dir), theme_dir(dir)].map(|p| p.display().to_string());
@@ -409,13 +383,44 @@ pub fn set_theme_wanted(dir: &Path, on: bool) -> Result<()> {
     if on { Ok(()) } else { write_file(&dir.join(NO_THEME_MARKER), b"") }
 }
 
+/// Chromium keeps running the background script it has already seen, whatever the file says now,
+/// unless both its name and the extension's version are new. So both follow from its contents.
+fn install_engine(dir: &Path) -> Result<()> {
+    const WORKER: &str = "background.js";
+    let file = |wanted: &str| ENGINE_FILES.iter().find(|(name, _)| *name == wanted).expect("embedded above").1;
+    let mut hasher = DefaultHasher::new();
+    file(WORKER).hash(&mut hasher);
+    let hash = hasher.finish();
+    let worker = format!("background-{hash:016x}.js");
+
+    let mut manifest: Value = serde_json::from_slice(file("manifest.json"))?;
+    let version = manifest["version"].as_str().unwrap_or_default().to_string();
+    manifest["version"] = json!(format!("{version}.{}", hash % 65536)); // the largest Chromium takes
+    manifest["version_name"] = json!(version);
+    manifest["background"]["service_worker"] = json!(worker);
+
+    for (name, bytes) in ENGINE_FILES {
+        match *name {
+            "manifest.json" => write_file(&dir.join(name), serde_json::to_string_pretty(&manifest)?.as_bytes())?,
+            WORKER => write_file(&dir.join(&worker), bytes)?,
+            _ => write_file(&dir.join(name), bytes)?,
+        }
+    }
+    for entry in fs::read_dir(dir)?.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with("background") && name != worker {
+            fs::remove_file(entry.path())?;
+        }
+    }
+    Ok(())
+}
+
 fn prepare(dir: &Path, opts: &Options) -> Result<()> {
     import::apply_staged(dir)?;
     seed_preferences(dir)?;
 
-    for (name, bytes) in ENGINE_FILES {
-        write_file(&engine_dir(dir).join(name), bytes)?;
-    }
+    install_engine(&engine_dir(dir))?;
     // Chromium writes a cache next to the theme's manifest, so it cannot live in the signed app.
     for (name, bytes) in THEME_FILES {
         write_file(&theme_dir(dir).join(name), bytes)?;
