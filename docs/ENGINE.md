@@ -59,6 +59,29 @@ itself, to ask "Delete this?" for example, and by then the link has already been
 that moved a WordPress post to the trash after the user had let go somewhere else, and counted a "like"
 twice. No list of addresses to skip is complete, so it is not worth the 100 ms.
 
+## What the blocker costs, and what it saves
+
+Chromium lets an extension block requests only through its main process. As soon as one holds that
+permission, every request of every page takes that detour, even with the blocker switched off. A page
+of 42 files with nothing to block took 270 to 280 ms in Chrome, plain Chromium and FastChrome without
+its extension, and 300 ms in FastChrome (M4, 10 to 12 rounds). Chromium's own switches for this
+(`OptimizeWebRequestProxy` and three related ones) made no difference.
+
+Real sites have plenty to block. Seven home pages, ten loads each, with and without our extension:
+
+| Finished loading | With | Without | 95% interval of the difference |
+|---|---:|---:|---|
+| BBC | 0.4 s | 2.0 s | 0.1 to 2.0 s sooner |
+| The Verge | 1.0 s | 2.5 s | 1.0 to 2.2 s sooner |
+| The Guardian | 0.7 s | 1.1 s | 0.0 to 0.6 s sooner |
+| NBC News | 3.0 s | 4.0 s | Not clear |
+| ESPN | 0.5 s | 0.7 s | Not clear |
+| GitHub | 0.5 s | 0.5 s | Not clear |
+| CNN | 2.6 s | 2.5 s | Not clear |
+
+The first content appeared equally soon either way, as far as this test can tell. So the blocker
+stays on. A filter that runs inside the page would avoid the detour; that is the next thing to try.
+
 ## Switches Chrome turns on from a distance
 
 Google switches features on in Chrome remotely, and ungoogled-chromium removes that. So we tried the
