@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from benchmarks.ablate import diff_interval  # noqa: E402
 from benchmarks.browser import CHROMIUM, Browser, fastchrome_command  # noqa: E402
+from benchmarks.cdp import CDPError  # noqa: E402
 from benchmarks.everyday import Pages  # noqa: E402
 
 ARMS = json.loads((Path(__file__).parent / "arms.json").read_text())
@@ -55,6 +56,7 @@ def everyday(flags: list[str], srv: Pages, profile: str, run: str) -> dict[str, 
         out["newtab_ms"] = statistics.median(open_tab("chrome://newtab/") for _ in range(3))
         out["app_ms"] = statistics.median(open_tab(srv.url(i, f"/app/{i}?{run}")) for i in range(1, 5))
         tab = b.attach(b.new_tab(srv.url(9, f"/light?{run}")))
+        b.until(tab, f"location.pathname === '/light' && {PAINTED}")
         loads, backs = [], []
         for i in range(3):
             page = f"/article?{run}-{i}"
@@ -105,7 +107,14 @@ def main() -> int:
                 time.sleep(8)
         for round_ in range(args.rounds):
             for i, name in random.sample(list(enumerate(arms)), len(arms)):
-                got = measure(arms[name], srv, str(base / str(i)), f"{round_}-{i}")
+                for attempt in range(3):
+                    try:
+                        got = measure(arms[name], srv, str(base / str(i)), f"{round_}-{i}-{attempt}")
+                        break
+                    except (AssertionError, CDPError) as e:
+                        print(f"{name}: {str(e)[:200]}", flush=True)
+                else:
+                    raise RuntimeError(f"{name} fails every time")
                 for m in metrics:
                     data[name][m].append(got[m])
     finally:

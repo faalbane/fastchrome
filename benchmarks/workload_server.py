@@ -195,6 +195,7 @@ class QuietHTTPServer(http.server.ThreadingHTTPServer):
     """Python's own version looks up its host name on the network, and macOS asks the user about that."""
 
     daemon_threads = True
+    request_queue_size = 128  # browsers open six connections at once
 
     def server_bind(self) -> None:
         socketserver.TCPServer.server_bind(self)
