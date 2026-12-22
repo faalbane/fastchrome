@@ -351,6 +351,17 @@ class TestSpeed(unittest.TestCase):
         self.assertEqual(self.b.asleep(), ["/plain"])
         self.assertIsNone(alarm())
 
+    def test_going_back_three_pages_loads_none_of_them_again(self) -> None:
+        s = self.b.session(self.b.open("/plain?0"))
+        for i in range(1, 4):
+            self.b.js(s, f"window.mark = {i - 1}; location.href = '/plain?{i}'")
+            self.b.until(s, f"location.search === '?{i}' && document.readyState === 'complete'")
+            time.sleep(0.3)
+        for i in (2, 1, 0):
+            self.b.js(s, "history.back()")
+            self.b.until(s, f"location.search === '?{i}' && document.readyState === 'complete'")
+            self.assertEqual(self.b.js(s, "window.mark"), i, "the page was loaded again")
+
     def test_no_hidden_pages(self) -> None:
         time.sleep(1)
         infos = self.b.cdp.call("Target.getTargets")["targetInfos"]

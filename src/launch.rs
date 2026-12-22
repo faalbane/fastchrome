@@ -54,9 +54,9 @@ const FLAGS: [&str; 10] = [
 /// instead of the built-in list.
 const DISABLED_FEATURES: &str =
     "OptimizationHints,MediaRouter,WebUIOmniboxPopup,WebUIOmniboxAimPopup,WebUIOmniboxFullPopup";
-/// Keep one page per tab for the Back button instead of six. Back takes 24 ms instead of 53 ms
-/// with none; the first page costs 44 MB and each further one the same again.
-const ENABLED_FEATURES: &str = "BackForwardCacheSize:cache_size/1";
+/// Keep three pages per tab for the Back button instead of six. A page that was kept is back at once.
+/// One costs between 6 MB, for an article, and 44 MB, for a heavy web app.
+const ENABLED_FEATURES: &str = "BackForwardCacheSize:cache_size/3";
 
 const ENGINE_FILES: &[(&str, &[u8])] = &[
     ("manifest.json", include_bytes!("../extension/manifest.json")),
@@ -278,7 +278,9 @@ fn chromium_args(dir: &Path, opts: &Options) -> Vec<String> {
     let name = |feature: &str| feature.split([':', '<']).next().unwrap_or_default().to_string();
     for arg in &opts.passthrough {
         if let Some(f) = arg.strip_prefix("--enable-features=") {
-            disabled.retain(|ours| !f.split(',').any(|theirs| name(theirs) == *ours)); // the user knows better
+            for list in [&mut enabled, &mut disabled] {
+                list.retain(|ours| !f.split(',').any(|theirs| name(theirs) == name(ours))); // the user knows better
+            }
             merge(&mut enabled, f);
         } else if let Some(f) = arg.strip_prefix("--disable-features=") {
             merge(&mut disabled, f);
@@ -693,6 +695,9 @@ mod tests {
         // Turning on something we turn off by default works.
         let argv = command(&["--enable-features=MediaRouter:a/b"]);
         assert!(!argv.iter().any(|a| a.starts_with("--disable-features=") && a.contains("MediaRouter")));
+        // So does another value for something we turn on. Chromium takes the first one it sees.
+        let argv = command(&["--enable-features=BackForwardCacheSize:cache_size/6"]);
+        assert!(argv.contains(&"--enable-features=BackForwardCacheSize:cache_size/6".to_string()));
     }
 
     #[test]
