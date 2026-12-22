@@ -26,9 +26,9 @@ struct Level {
 }
 
 const LEVELS: [Level; 3] = [
-    Level { name: "max", hot_tabs: 4, grace_sec: 120, idle_sec: 600, ram_share: 8 },
-    Level { name: "turbo", hot_tabs: 8, grace_sec: 300, idle_sec: 1800, ram_share: 4 },
-    Level { name: "ultra", hot_tabs: 2, grace_sec: 8, idle_sec: 30, ram_share: 16 },
+    Level { name: "max", hot_tabs: 2, grace_sec: 20, idle_sec: 60, ram_share: 16 },
+    Level { name: "turbo", hot_tabs: 4, grace_sec: 120, idle_sec: 600, ram_share: 8 },
+    Level { name: "ultra", hot_tabs: 1, grace_sec: 8, idle_sec: 30, ram_share: 16 },
 ];
 const MIN_BUDGET_MB: u64 = 768;
 

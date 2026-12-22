@@ -6,10 +6,10 @@
 
 const DEFAULT_CONFIG = {
   enabled: true,
-  hotTabLimit: 4,
-  graceSeconds: 120,
-  idleDiscardSeconds: 600,
-  ramBudgetMb: 2048,
+  hotTabLimit: 2,
+  graceSeconds: 20,
+  idleDiscardSeconds: 60,
+  ramBudgetMb: 1536,
   turboBlocker: true,
   updateCheck: true,
   skipPinned: true,
@@ -20,7 +20,7 @@ const DEFAULT_CONFIG = {
 
 // Settings the user can change from the popup. Everything else always comes from config.json,
 // which the launcher rewrites on every start, so CLI flags and profile changes take effect.
-const USER_KEYS = ["whitelist", "turboBlocker", "updateCheck"];
+const USER_KEYS = ["whitelist", "turboBlocker", "updateCheck", "hotTabLimit", "graceSeconds", "idleDiscardSeconds"];
 const NATIVE_HOST = "dev.fastchrome.host";
 const INSPECT_TIMEOUT_MS = 1500;
 const INSPECT_AT_ONCE = 4;
@@ -365,49 +365,19 @@ function scheduleSweep(delayMs) {
   pendingSweep = { at, timer };
 }
 
-function formatRamBadge(mb) {
-  if (typeof mb !== "number" || mb <= 0) return "";
-  if (mb >= 1000) return `${(mb / 1024).toFixed(1)}G`;
-  return `${Math.round(mb)}M`;
-}
-
-let lastRamBadgeAt = 0;
-
-async function updateBadge(knownRamMb = undefined, forceRamQuery = false) {
+async function updateBadge() {
   if (await availableUpdate()) {
     await chrome.action.setBadgeBackgroundColor({ color: "#f97316" });
     await chrome.action.setBadgeText({ text: "↑" });
     await chrome.action.setTitle({ title: "FastChrome — Update available" });
     return;
   }
-
-  const cfg = await loadConfig();
-  let mb = knownRamMb;
-  const now = Date.now();
-  if (typeof mb !== "number" && (forceRamQuery || now - lastRamBadgeAt >= 10_000)) {
-    mb = await queryLiveRamMb();
-  }
-  if (typeof mb === "number" && mb > 0) {
-    lastRamBadgeAt = now;
-    const overBudget = mb > cfg.ramBudgetMb;
-    await chrome.action.setBadgeBackgroundColor({ color: overBudget ? "#f97316" : "#10b981" });
-    await chrome.action.setBadgeTextColor?.({ color: "#ffffff" }).catch(() => {});
-    await chrome.action.setBadgeText({ text: formatRamBadge(mb) });
-
-    const tabs = await chrome.tabs.query({});
-    const sleeping = tabs.filter((t) => t.discarded).length;
-    const active = tabs.length - sleeping;
-    const ramLabel = mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${Math.round(mb)} MB`;
-    await chrome.action.setTitle({
-      title: `FastChrome — ${ramLabel} RAM (${active} active, ${sleeping} sleeping)`,
-    });
-    return;
-  }
-
-  // Fallback if native memory probe isn't available
   const sleeping = (await chrome.tabs.query({ discarded: true })).length;
   await chrome.action.setBadgeBackgroundColor({ color: "#10b981" });
   await chrome.action.setBadgeText({ text: sleeping > 0 ? String(sleeping) : "" });
+  await chrome.action.setTitle({
+    title: sleeping > 0 ? `FastChrome — ${sleeping} tab${sleeping === 1 ? "" : "s"} sleeping` : "FastChrome",
+  });
 }
 
 // ---------------------------------------------------------------- updates
@@ -446,10 +416,10 @@ async function checkForUpdate() {
 // ---------------------------------------------------------------- events
 
 async function onLaunch() {
+  await chrome.alarms.clear("fastchrome-ram-badge");
   await chrome.alarms.create("fastchrome-update", { delayInMinutes: 5, periodInMinutes: 24 * 60 });
-  await chrome.alarms.create("fastchrome-ram-badge", { delayInMinutes: 0.5, periodInMinutes: 1 });
   await chrome.action.setBadgeBackgroundColor({ color: "#10b981" });
-  await Promise.all([applyBlockerState(), updateBadge(undefined, true)]);
+  await Promise.all([applyBlockerState(), updateBadge()]);
   scheduleSweep(NEW_TAB_GRACE_MS);
 
   const cfg = await loadConfig();
@@ -486,11 +456,10 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
   }
 });
 
-chrome.tabs.onRemoved.addListener(() => updateBadge());
+chrome.tabs.onRemoved.addListener(updateBadge);
 
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === "fastchrome-sweep") sweepTabs(false);
-  if (alarm.name === "fastchrome-ram-badge") updateBadge(undefined, true);
   if (alarm.name === "fastchrome-update") checkForUpdate();
 });
 
@@ -511,16 +480,14 @@ async function handleMessage(msg) {
         currentHost: url && /^https?:$/.test(url.protocol) ? url.hostname : "",
       };
     }
-    case "GET_RAM": {
-      const mb = await queryLiveRamMb();
-      if (typeof mb === "number") updateBadge(mb);
-      return mb;
-    }
+    case "GET_RAM":
+      return queryLiveRamMb();
     case "HIBERNATE_NOW":
       return sweepTabs(true);
     case "UPDATE_CONFIG":
       await updateUserConfig(msg.config);
       await applyBlockerState();
+      scheduleSweep(1000);
       return { ok: true };
     case "TOGGLE_WHITELIST": {
       const list = new Set(cfg.whitelist);

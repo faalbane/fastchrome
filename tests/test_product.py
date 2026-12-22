@@ -275,12 +275,12 @@ class TestWhichTabsSleep(unittest.TestCase):
         self.addCleanup(b.close)
         for i in range(12):
             b.open(f"/plain?{i}")
-        b.sweep_later(60)
+        b.sweep_later(10)
         self.assertEqual(b.asleep(), [])
         # But a pile of new tabs does not stay awake: three times the limit is enough.
         for i in range(12, 16):
             b.open(f"/plain?{i}")
-        b.sweep_later(60)
+        b.sweep_later(10)
         self.assertEqual(b.asleep(), [f"/plain?{i}" for i in range(4)])
 
     def test_tabs_that_never_sleep_do_not_use_up_the_limit(self) -> None:
