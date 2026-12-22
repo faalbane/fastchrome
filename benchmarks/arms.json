@@ -1,0 +1,106 @@
+{
+ "parts": {
+  "plain chromium": [
+   "chromium"
+  ],
+  "no extension": [
+   "--no-extension"
+  ],
+  "no theme": [
+   "--no-theme"
+  ],
+  "no blocker": [
+   "--no-blocker"
+  ],
+  "nothing of ours": [
+   "--no-extension",
+   "--no-theme"
+  ]
+ },
+ "startup": {
+  "early io": [
+   "--enable-features=SQLitePersistentCookieStoreEarlyInit:check_disk/true,HttpCacheInitializeDiskCacheBackendEarly,CreateNetworkContextNonBlocking,EarlyCookieLoadOnPreconnect"
+  ],
+  "defer": [
+   "--enable-features=DeferHistoryBackendInit,DeferSpellcheckInitialization,DeferSessionStorageScavengingOnStartup,LazyKeyedServiceInstantiation,DeferLayoutDuringBrowserStartup,PrioritizeCompositorTaskRunnerOnStartup,SendGPUChannelEarly"
+  ],
+  "init": [
+   "--enable-features=AsyncThreadPoolInit,StreamlineRendererInit,GpuInitOptimization,GpuPersistentCacheAsyncInitialize,PassHistogramSharedMemoryOnLaunch,CacheThemePrefs,WebUIBundledCodeCache"
+  ],
+  "all": [
+   "--enable-features=SQLitePersistentCookieStoreEarlyInit:check_disk/true,HttpCacheInitializeDiskCacheBackendEarly,CreateNetworkContextNonBlocking,EarlyCookieLoadOnPreconnect,DeferHistoryBackendInit,DeferSpellcheckInitialization,DeferSessionStorageScavengingOnStartup,LazyKeyedServiceInstantiation,DeferLayoutDuringBrowserStartup,PrioritizeCompositorTaskRunnerOnStartup,SendGPUChannelEarly,AsyncThreadPoolInit,StreamlineRendererInit,GpuInitOptimization,GpuPersistentCacheAsyncInitialize,PassHistogramSharedMemoryOnLaunch,CacheThemePrefs,WebUIBundledCodeCache"
+  ],
+  "preload webui": [
+   "--enable-features=PreloadTopChromeWebUI"
+  ]
+ },
+ "loading": {
+  "render": [
+   "--enable-features=ProcessHtmlDataImmediately:first/true/main/true/rest/true,PrioritizeMainFrameNavigationNetworkResponse,BindURLLoaderFactoryToHighPriorityTaskRunner,DecodeScriptsInBlink,LazyParseInlineStyleSheets,SpeculativeImageDecodes,PreventDuplicateImageDecodes,PMLoadingPageVoterV2,PMProcessPriorityPolicy:renderer_high_initial_priority/true,Path2DPaintCache,HarfBuzzZeroCopyFontTable,BrowserThreadPoolAdjustment:BrowserThreadPoolCoresMultiplier/0.6/BrowserThreadPoolMax/32/BrowserThreadPoolMin/16/BrowserThreadPoolOffset/0"
+  ],
+  "warm process": [
+   "--enable-features=PreferWarmRendererProcess,TransientKeepAlivePolicy,TrackEmptyRendererProcessesForReuse"
+  ],
+  "two spares": [
+   "--enable-features=MultipleSpareRPHs:count/2,KillSpareRenderOnMemoryPressure"
+  ],
+  "cache": [
+   "--enable-features=DiskCacheBackendExperiment:backend/sql,UsePersistentCacheForCodeCache,PersistentCacheCollectionWalMode"
+  ],
+  "all": [
+   "--enable-features=ProcessHtmlDataImmediately:first/true/main/true/rest/true,PrioritizeMainFrameNavigationNetworkResponse,BindURLLoaderFactoryToHighPriorityTaskRunner,DecodeScriptsInBlink,LazyParseInlineStyleSheets,SpeculativeImageDecodes,PreventDuplicateImageDecodes,PMLoadingPageVoterV2,PMProcessPriorityPolicy:renderer_high_initial_priority/true,Path2DPaintCache,HarfBuzzZeroCopyFontTable,BrowserThreadPoolAdjustment:BrowserThreadPoolCoresMultiplier/0.6/BrowserThreadPoolMax/32/BrowserThreadPoolMin/16/BrowserThreadPoolOffset/0,PreferWarmRendererProcess,TransientKeepAlivePolicy,TrackEmptyRendererProcessesForReuse,DiskCacheBackendExperiment:backend/sql,UsePersistentCacheForCodeCache,PersistentCacheCollectionWalMode"
+  ]
+ },
+ "memory": {
+  "partitionalloc": [
+   "--enable-features=PartitionAllocMemoryReclaimer:interval/8s/mode/only-when-unprovisioning,PartitionAllocSortSmallerSlotSpanFreeLists,PartitionAllocStraightenLargerSlotSpanFreeLists",
+   "--disable-features=PartitionAllocSortActiveSlotSpans"
+  ],
+  "v8 reducer": [
+   "--enable-features=V8Flag_memory_reducer_limit_based,V8Flag_freeze_forces_marking_finalization"
+  ],
+  "gpu": [
+   "--enable-features=VizBufferQueueDiscardOnVisibilityChange,TrackAllTopLevelWindowsForOcclusion,NotifyCompositorOfWindowOcclusionOnMacOs,NotifyCompositorOfWindowVisibilityOnMacOs,GrCacheLimitsFeature:MaxDefaultGlyphCacheTextureBytes/8388608/MaxGaneshResourceCacheBytes/50331648/MaxHighEndGaneshResourceCacheBytes/50331648,ANGLEPurgeableBufferPool,ANGLETrimMemoryOnIdle"
+  ],
+  "no spare": [
+   "--disable-features=SpareRendererForSitePerProcess"
+  ],
+  "low end": [
+   "--enable-low-end-device-mode"
+  ],
+  "v8 for size": [
+   "--js-flags=--optimize-for-size"
+  ]
+ },
+ "processes": {
+  "network in browser": [
+   "--enable-features=NetworkServiceInProcess2"
+  ],
+  "audio in browser": [
+   "--disable-features=AudioServiceOutOfProcess"
+  ],
+  "gpu in browser": [
+   "--in-process-gpu"
+  ],
+  "process per site": [
+   "--process-per-site"
+  ],
+  "4 renderers": [
+   "--renderer-process-limit=4"
+  ]
+ },
+ "speedometer": {
+  "plain chromium": [
+   "chromium"
+  ],
+  "new compilers": [
+   "--enable-features=V8Flag_turbolev,V8Flag_sparkplug_plus,V8Flag_homomorphic_ic,V8SideStepTransitions,V8MaxValidPolymorphicMapCount,V8PreconfigureOldGen:V8PreconfigureOldGenSize/16"
+  ],
+  "turbolev": [
+   "--enable-features=V8Flag_turbolev"
+  ],
+  "for size": [
+   "--js-flags=--optimize-for-size"
+  ]
+ }
+}
