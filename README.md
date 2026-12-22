@@ -10,7 +10,7 @@
 &nbsp;
 <a href="https://buymeacoffee.com/faalbane"><img src="assets/coffee.svg" alt="Buy me a coffee" height="72" /></a>
 
-Free and open source · [Homebrew and other ways to install](#install)
+Free and open source · [Website](https://faalbane.github.io/fastchrome/) · [Homebrew and other ways to install](#install)
 
 </div>
 

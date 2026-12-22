@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FastChrome — 30 Open Tabs in 299 MB for Mac</title>
+  <meta name="description" content="Free, open-source Chromium for macOS that uses 78–93% less RAM than Chrome without losing your drafts, calls, or tabs. Built in Rust." />
+  <meta property="og:title" content="FastChrome — 30 Open Tabs in 299 MB" />
+  <meta property="og:description" content="The next best of 10 Mac browsers needs 1,080 MB. Chrome uses 1,349 MB. Free & open source." />
+  <meta property="og:image" content="assets/fastchrome-logo.png" />
+  <link rel="icon" type="image/png" href="assets/fastchrome-logo.png" />
+  <style>
+    :root {
+      --bg: #06080f;
+      --bg-elev: #0d121f;
+      --card: #101726;
+      --card-border: rgba(255, 255, 255, 0.08);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --fire-1: #f97316;
+      --fire-2: #ef4444;
+      --gold: #fbbf24;
+      --green: #10b981;
+      --cyan: #06b6d4;
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(ellipse 70% 45% at 50% -10%, rgba(249, 115, 22, 0.22), transparent 65%),
+        radial-gradient(ellipse 40% 35% at 85% 25%, rgba(239, 68, 68, 0.10), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: inherit; text-decoration: none; }
+
+    .container {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Nav */
+    nav {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      background: rgba(6, 8, 15, 0.72);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 64px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 17px;
+      letter-spacing: -0.02em;
+    }
+    .brand img { width: 32px; height: 32px; border-radius: 8px; }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    .nav-links a:hover { color: var(--text); }
+    .nav-cta {
+      padding: 8px 14px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--fire-1), var(--fire-2));
+      color: #fff !important;
+      font-weight: 700;
+      font-size: 13px;
+    }
+    .nav-cta:hover { filter: brightness(1.08); }
+
+    /* Hero */
+    .hero {
+      padding: 76px 0 56px;
+      text-align: center;
+    }
+    .hero-logo-wrap {
+      position: relative;
+      display: inline-block;
+      margin-bottom: 24px;
+    }
+    .hero-logo-wrap::before {
+      content: "";
+      position: absolute;
+      inset: -18px;
+      background: radial-gradient(circle, rgba(249, 115, 22, 0.42), transparent 68%);
+      filter: blur(18px);
+      z-index: -1;
+    }
+    .hero-logo {
+      width: 112px;
+      height: 112px;
+      border-radius: 26px;
+      display: block;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.32);
+      color: #6ee7b7;
+      font-size: 12.5px;
+      font-weight: 600;
+      margin-bottom: 20px;
+    }
+    h1 {
+      margin: 0 auto 18px;
+      max-width: 820px;
+      font-size: clamp(36px, 6vw, 62px);
+      font-weight: 850;
+      line-height: 1.06;
+      letter-spacing: -0.035em;
+    }
+    .grad {
+      background: linear-gradient(135deg, #fde68a 0%, #fb923c 45%, #ef4444 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .sub {
+      margin: 0 auto 32px;
+      max-width: 640px;
+      font-size: 18px;
+      color: var(--muted);
+    }
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      padding: 14px 24px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 15px;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: transform 0.12s ease, filter 0.12s ease, border-color 0.12s ease;
+    }
+    .btn:hover { transform: translateY(-1px); }
+    .btn-fire {
+      background: linear-gradient(135deg, var(--fire-1), var(--fire-2));
+      color: #fff;
+      box-shadow: 0 10px 30px rgba(249, 115, 22, 0.32);
+    }
+    .btn-fire:hover { filter: brightness(1.08); }
+    .btn-coffee {
+      background: rgba(251, 191, 36, 0.12);
+      border-color: rgba(251, 191, 36, 0.38);
+      color: #fde68a;
+    }
+    .btn-coffee:hover { background: rgba(251, 191, 36, 0.18); }
+    .btn-ghost {
+      background: var(--card);
+      border-color: var(--card-border);
+      color: var(--text);
+    }
+    .btn-ghost:hover { border-color: rgba(255, 255, 255, 0.22); }
+
+    .brew-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      max-width: 100%;
+      padding: 10px 14px;
+      border-radius: 11px;
+      background: rgba(16, 23, 38, 0.85);
+      border: 1px solid var(--card-border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+      font-size: 12.5px;
+      color: #cbd5e1;
+    }
+    .brew-bar code {
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+    .copy-btn {
+      padding: 5px 10px;
+      border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .copy-btn:hover { background: rgba(255, 255, 255, 0.14); }
+    .meta-note {
+      margin-top: 12px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    /* Stat strip */
+    .stats-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin: 28px 0 64px;
+    }
+    .stat-card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius);
+      padding: 20px;
+      text-align: center;
+    }
+    .stat-num {
+      font-size: 32px;
+      font-weight: 850;
+      letter-spacing: -0.03em;
+      color: #fff;
+    }
+    .stat-num.green { color: #34d399; }
+    .stat-num.fire { color: #fb923c; }
+    .stat-lbl {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    /* Sections */
+    section { padding: 48px 0; }
+    .section-head {
+      text-align: center;
+      margin-bottom: 36px;
+    }
+    .section-head h2 {
+      margin: 0 0 10px;
+      font-size: clamp(26px, 4vw, 38px);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+    }
+    .section-head p {
+      margin: 0 auto;
+      max-width: 620px;
+      color: var(--muted);
+      font-size: 15.5px;
+    }
+
+    /* Panel */
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 20px;
+      padding: 28px;
+      margin-bottom: 24px;
+    }
+    .panel h3 {
+      margin: 0 0 6px;
+      font-size: 19px;
+      font-weight: 750;
+    }
+    .panel-sub {
+      margin: 0 0 22px;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+
+    /* 10-Browser Race Chart */
+    .bar-row {
+      display: grid;
+      grid-template-columns: 126px 1fr 78px;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 11px;
+      font-size: 13.5px;
+    }
+    .bar-row.winner { font-weight: 800; color: #fff; }
+    .bar-name { text-align: right; color: #cbd5e1; }
+    .bar-row.winner .bar-name { color: #6ee7b7; }
+    .bar-track {
+      height: 22px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.04);
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 8px;
+      background: #334155;
+      transition: width 0.5s ease;
+    }
+    .bar-fill.winner {
+      background: linear-gradient(90deg, #10b981, #34d399);
+      box-shadow: 0 0 18px rgba(16, 185, 129, 0.45);
+    }
+    .bar-fill.chrome { background: linear-gradient(90deg, #ef4444, #f87171); }
+    .bar-fill.safari { background: #475569; }
+    .bar-val {
+      font-variant-numeric: tabular-nums;
+      font-weight: 700;
+      text-align: right;
+      color: var(--muted);
+    }
+    .bar-row.winner .bar-val { color: #6ee7b7; }
+
+    /* Interactive Tab Slider */
+    .slider-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+    .tab-pills {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .tab-pill {
+      padding: 8px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--card-border);
+      background: var(--bg-elev);
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .tab-pill.active {
+      background: linear-gradient(135deg, var(--fire-1), var(--fire-2));
+      color: #fff;
+      border-color: transparent;
+    }
+    .savings-badge {
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      color: #6ee7b7;
+      font-weight: 700;
+      font-size: 13px;
+    }
+    .compare-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+    .compare-box {
+      background: var(--bg-elev);
+      border: 1px solid var(--card-border);
+      border-radius: 14px;
+      padding: 18px;
+    }
+    .compare-box.hl {
+      border-color: rgba(16, 185, 129, 0.45);
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.09), rgba(13, 18, 31, 0.9));
+    }
+    .compare-box .who { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+    .compare-box .ram { font-size: 32px; font-weight: 850; margin: 6px 0 4px; font-variant-numeric: tabular-nums; }
+    .compare-box .note { font-size: 12px; color: var(--muted); }
+
+    /* Features */
+    .feat-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+    .feat {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius);
+      padding: 22px;
+    }
+    .feat-icon {
+      font-size: 24px;
+      margin-bottom: 10px;
+      display: inline-block;
+    }
+    .feat h3 { margin: 0 0 8px; font-size: 16px; font-weight: 750; }
+    .feat p { margin: 0; font-size: 13.5px; color: var(--muted); }
+
+    /* Pricing: Free vs Pro */
+    .pricing-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+    .price-card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 20px;
+      padding: 28px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .price-card.pro {
+      border-color: rgba(249, 115, 22, 0.45);
+      background:
+        radial-gradient(circle at top right, rgba(249, 115, 22, 0.14), transparent 55%),
+        var(--card);
+    }
+    .tier-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 750;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+    .tier-badge.free { background: rgba(16, 185, 129, 0.15); color: #6ee7b7; }
+    .tier-badge.pro { background: rgba(249, 115, 22, 0.18); color: #fdba74; }
+    .price-amt { font-size: 38px; font-weight: 850; letter-spacing: -0.03em; margin: 4px 0 8px; }
+    .price-amt span { font-size: 15px; font-weight: 500; color: var(--muted); }
+    .check-list {
+      list-style: none;
+      padding: 0;
+      margin: 18px 0 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 14px;
+      color: #cbd5e1;
+    }
+    .check-list li::before {
+      content: "✓ ";
+      color: var(--green);
+      font-weight: 800;
+    }
+    .price-card.pro .check-list li::before { color: var(--fire-1); }
+
+    /* FAQ */
+    .faq-list {
+      max-width: 780px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    details.faq {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 14px;
+      padding: 16px 20px;
+    }
+    details.faq summary {
+      font-weight: 700;
+      font-size: 15px;
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    details.faq summary::after {
+      content: "+";
+      font-size: 20px;
+      color: var(--muted);
+    }
+    details.faq[open] summary::after { content: "−"; color: var(--fire-1); }
+    details.faq p {
+      margin: 12px 0 0;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    footer {
+      margin-top: 56px;
+      padding: 36px 0 56px;
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .footer-links {
+      display: flex;
+      justify-content: center;
+      gap: 22px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+      font-weight: 600;
+    }
+    .footer-links a:hover { color: var(--text); }
+
+    @media (max-width: 820px) {
+      .stats-strip, .feat-grid, .compare-grid, .pricing-grid { grid-template-columns: 1fr; }
+      .nav-links a:not(.nav-cta) { display: none; }
+      .bar-row { grid-template-columns: 92px 1fr 68px; gap: 10px; font-size: 12.5px; }
+    }
+  </style>
+</head>
+<body>
+  <nav>
+    <div class="container nav-inner">
+      <a class="brand" href="#">
+        <img src="assets/fastchrome-logo.png" alt="FastChrome logo" />
+        FastChrome
+      </a>
+      <div class="nav-links">
+        <a href="#benchmarks">Benchmarks</a>
+        <a href="#features">Features</a>
+        <a href="#pro">Free &amp; Pro</a>
+        <a href="#faq">FAQ</a>
+        <a href="https://github.com/faalbane/fastchrome" target="_blank" rel="noopener">GitHub</a>
+        <a class="nav-cta" href="https://github.com/faalbane/fastchrome/releases/latest/download/FastChrome-arm64.dmg">Download for Mac</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container">
+    <!-- Hero -->
+    <header class="hero">
+      <div class="hero-logo-wrap">
+        <img class="hero-logo" src="assets/fastchrome-logo.png" alt="FastChrome flaming icon" />
+      </div>
+      <div>
+        <span class="eyebrow">🔥 Open-source macOS browser · Built in Rust on Chromium 159</span>
+      </div>
+      <h1>30 open tabs in <span class="grad">299 MB.</span><br />Chrome uses 1,349 MB.</h1>
+      <p class="sub">
+        The Chromium browser you already know—re-engineered to keep 100+ tabs flat in RAM,
+        block 200+ trackers natively, and never lose your drafts, calls, or media.
+      </p>
+
+      <div class="cta-row">
+        <a class="btn btn-fire" href="https://github.com/faalbane/fastchrome/releases/latest/download/FastChrome-arm64.dmg">
+          ⬇ Download for Mac (Apple Silicon)
+        </a>
+        <a class="btn btn-coffee" href="https://buymeacoffee.com/faalbane" target="_blank" rel="noopener">
+          ☕ Buy Me a Coffee
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/faalbane/fastchrome" target="_blank" rel="noopener">
+          ⭐ Star on GitHub
+        </a>
+      </div>
+
+      <div class="brew-bar">
+        <code id="brewCmd">brew tap faalbane/fastchrome https://github.com/faalbane/fastchrome &amp;&amp; brew install --cask fastchrome</code>
+        <button class="copy-btn" id="copyBrew">Copy</button>
+      </div>
+      <div class="meta-note">Free &amp; MIT open source · macOS 13+ Apple Silicon · Zero background daemon · Zero telemetry</div>
+    </header>
+
+    <!-- Key Stats -->
+    <div class="stats-strip">
+      <div class="stat-card">
+        <div class="stat-num green">299 MB</div>
+        <div class="stat-lbl">30 open tabs (vs. 1,349 MB Chrome)</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num fire">403 MB</div>
+        <div class="stat-lbl">100 open tabs (vs. 3,850 MB Chrome)</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num">30 ms</div>
+        <div class="stat-lbl">Tab switch latency (fastest of 10)</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num">750 KB</div>
+        <div class="stat-lbl">Native Rust launcher · 0 background procs</div>
+      </div>
+    </div>
+
+    <!-- Benchmarks -->
+    <section id="benchmarks">
+      <div class="section-head">
+        <h2>Measured against 10 Mac browsers</h2>
+        <p>Every number is reproducible from our public GitHub Actions runners and Activity Monitor kernel physical memory (`ri_phys_footprint`).</p>
+      </div>
+
+      <!-- 10 Browser Race -->
+      <div class="panel">
+        <h3>Memory with 30 open tabs (lower is better)</h3>
+        <p class="panel-sub">Driven with real keystrokes and clicks on macOS runners (default settings, measured 2.5 minutes after opening 30 distinct sites).</p>
+        <div id="raceChart"></div>
+      </div>
+
+      <!-- Interactive 1 -> 100 Tab Slider -->
+      <div class="panel">
+        <h3>Interactive 1 → 100 Tab RAM Comparison (Apple M4 · 24 GB)</h3>
+        <p class="panel-sub">Click a tab count to see how Google Chrome grows linearly while FastChrome stays flat.</p>
+        <div class="slider-controls">
+          <div class="tab-pills" id="tabPills">
+            <button class="tab-pill" data-tabs="1">1 Tab</button>
+            <button class="tab-pill" data-tabs="10">10 Tabs</button>
+            <button class="tab-pill" data-tabs="25">25 Tabs</button>
+            <button class="tab-pill" data-tabs="50">50 Tabs</button>
+            <button class="tab-pill active" data-tabs="100">100 Tabs</button>
+          </div>
+          <span class="savings-badge" id="savingsBadge">Saves 3,447 MB (-90%)</span>
+        </div>
+        <div class="compare-grid">
+          <div class="compare-box">
+            <div class="who">Google Chrome (stock)</div>
+            <div class="ram" id="ramChrome" style="color:#f87171;">3,850 MB</div>
+            <div class="note">Grows linearly until your Mac swaps</div>
+          </div>
+          <div class="compare-box hl">
+            <div class="who">🔥 FastChrome (default · 4 hot tabs)</div>
+            <div class="ram" id="ramFc" style="color:#34d399;">403 MB</div>
+            <div class="note">Full Site Isolation ON · Drafts &amp; calls protected</div>
+          </div>
+          <div class="compare-box hl">
+            <div class="who">🧊 FastChrome Ultra (2 hot tabs)</div>
+            <div class="ram" id="ramUltra" style="color:#38bdf8;">266 MB</div>
+            <div class="note">For 8 GB laptops &amp; 100+ tab hoarders</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tracker speedups -->
+      <div class="panel">
+        <h3>Real-world pages full of trackers load 1.6× – 5× faster</h3>
+        <p class="panel-sub">Built-in 200-domain blocker stops heavy ad networks and trackers before they burn CPU or RAM—never breaking first-party sites.</p>
+        <div class="compare-grid">
+          <div class="compare-box">
+            <div class="who">BBC Home Page</div>
+            <div class="ram" style="color:#34d399;">0.4 s</div>
+            <div class="note">Down from 2.0 s without blocker (5× faster)</div>
+          </div>
+          <div class="compare-box">
+            <div class="who">The Verge</div>
+            <div class="ram" style="color:#34d399;">1.0 s</div>
+            <div class="note">Down from 2.5 s without blocker (2.5× faster)</div>
+          </div>
+          <div class="compare-box">
+            <div class="who">The Guardian</div>
+            <div class="ram" style="color:#34d399;">0.7 s</div>
+            <div class="note">Down from 1.1 s without blocker (1.6× faster)</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features -->
+    <section id="features">
+      <div class="section-head">
+        <h2>Everything you like about Chrome. None of the bloat.</h2>
+        <p>Built on open-source ungoogled-chromium with a tiny native Rust launcher that sets up your profile, execs into the browser, and disappears.</p>
+      </div>
+      <div class="feat-grid">
+        <div class="feat">
+          <span class="feat-icon">🧠</span>
+          <h3>Never loses drafts or calls</h3>
+          <p>Inspects tabs lazily before sleeping them—never touches active tabs, pinned tabs, typed forms, file uploads, audio, video calls, PDFs, or whitelisted sites.</p>
+        </div>
+        <div class="feat">
+          <span class="feat-icon">⚡</span>
+          <h3>Zero background daemon</h3>
+          <p>The entire native Rust launcher is 750 KB. It configures your profile, hands off directly to Chromium via <code>exec</code>, and leaves zero open ports or helpers behind.</p>
+        </div>
+        <div class="feat">
+          <span class="feat-icon">🔄</span>
+          <h3>1-click Chrome import</h3>
+          <p>Auto-scans Chrome, Brave, Arc, Edge, and Vivaldi ranked by usage—migrates bookmarks, history, site storage, and Keychain-protected login cookies in milliseconds.</p>
+        </div>
+        <div class="feat">
+          <span class="feat-icon">🛡️</span>
+          <h3>200-domain tracker blocker</h3>
+          <p>Strips ad-tech, analytics, and session-replay scripts natively inside Chromium's network layer while keeping full per-origin Site Isolation enabled.</p>
+        </div>
+        <div class="feat">
+          <span class="feat-icon">🔥</span>
+          <h3>Flames theme (optional)</h3>
+          <p>Ships with our signature obsidian-and-flames look out of the box—toggle it off in one click or install any Chromium theme you want.</p>
+        </div>
+        <div class="feat">
+          <span class="feat-icon">🔍</span>
+          <h3>100% open &amp; verifiable</h3>
+          <p>Zero telemetry. Every benchmark script, raw JSON result, and line of Rust &amp; JS is MIT-licensed and auditable on GitHub.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Free + Pro + Coffee -->
+    <section id="pro">
+      <div class="section-head">
+        <h2>Free forever. Pro for power workflows.</h2>
+        <p>Use FastChrome completely free, drop a coffee in the tip jar if it saved your Mac's fans, or join early access for FastChrome Pro.</p>
+      </div>
+      <div class="pricing-grid">
+        <div class="price-card">
+          <div>
+            <span class="tier-badge free">Open Source · MIT</span>
+            <h3>FastChrome</h3>
+            <div class="price-amt">$0 <span>forever</span></div>
+            <ul class="check-list">
+              <li>O(1) tab sleeping (299 MB at 30 tabs, 403 MB at 100 tabs)</li>
+              <li>Draft, audio, video call &amp; pinned tab protection</li>
+              <li>200-domain built-in ad &amp; tracker blocker</li>
+              <li>1-click import from Chrome, Arc, Brave, Edge &amp; Vivaldi</li>
+              <li>Native Rust launcher + Homebrew Cask + DMG</li>
+            </ul>
+          </div>
+          <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <a class="btn btn-fire" style="flex:1;" href="https://github.com/faalbane/fastchrome/releases/latest/download/FastChrome-arm64.dmg">⬇ Download Free</a>
+            <a class="btn btn-coffee" href="https://buymeacoffee.com/faalbane" target="_blank" rel="noopener">☕ Tip Jar</a>
+          </div>
+        </div>
+
+        <div class="price-card pro">
+          <div>
+            <span class="tier-badge pro">Coming Soon · Early Access</span>
+            <h3>🔥 FastChrome Pro</h3>
+            <div class="price-amt">$19 <span>one-time early bird</span></div>
+            <ul class="check-list">
+              <li>1-Click Workspace Hibernation (sleep &amp; restore 40-tab Work / Research sets)</li>
+              <li>Native macOS Menu Bar live RAM &amp; tab-saver widget</li>
+              <li>End-to-end encrypted cross-Mac profile &amp; workspace sync</li>
+              <li>Silent automatic background updates + priority support</li>
+              <li>Funds ongoing FastChrome open-source development</li>
+            </ul>
+          </div>
+          <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <a class="btn btn-fire" style="flex:1;" href="https://buymeacoffee.com/faalbane" target="_blank" rel="noopener">🔥 Back &amp; Reserve Early Access</a>
+            <a class="btn btn-ghost" href="https://github.com/faalbane/fastchrome/issues/new?title=FastChrome+Pro+Early+Access&body=Count+me+in+for+FastChrome+Pro!+Features+I+want+most:" target="_blank" rel="noopener">Join Waitlist</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section id="faq">
+      <div class="section-head">
+        <h2>Honest answers</h2>
+      </div>
+      <div class="faq-list">
+        <details class="faq" open>
+          <summary>Will FastChrome lose text I typed or drop my Zoom / Meet call?</summary>
+          <p>No. Before sleeping any tab, FastChrome checks for typed form inputs, file uploads, `beforeunload` warnings, active audio/video, microphone/camera access, picture-in-picture, pinned tabs, and sites you whitelisted with "Keep this site awake".</p>
+        </details>
+        <details class="faq">
+          <summary>How is this different from Chrome's built-in Memory Saver?</summary>
+          <p>Chrome's Memory Saver waits a long time before discarding tabs and still eats 1,349 MB at 30 tabs (3,850 MB at 100 tabs). FastChrome keeps your last 4 tabs hot, sleeps the rest cleanly after 2 minutes (or immediately if above its RAM budget), and blocks 200+ trackers by default.</p>
+        </details>
+        <details class="faq">
+          <summary>Can I install Chrome extensions?</summary>
+          <p>Yes. FastChrome is built on open-source ungoogled-chromium—installing the lightweight <a href="https://github.com/NeverDecaf/chromium-web-store" target="_blank" rel="noopener" style="color:#fb923c;text-decoration:underline;">chromium-web-store</a> helper adds 1-click installs directly from the Chrome Web Store.</p>
+        </details>
+        <details class="faq">
+          <summary>Does FastChrome collect telemetry or phone home?</summary>
+          <p>Zero telemetry. It makes a single daily request to GitHub Releases to check for updates (which you can disable). Address-bar search uses Google suggestions by default just like Chrome, and you can switch search engines anytime in <code>chrome://settings/search</code>.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      <div class="footer-links">
+        <a href="https://github.com/faalbane/fastchrome" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/faalbane/fastchrome/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://buymeacoffee.com/faalbane" target="_blank" rel="noopener">☕ Buy Me a Coffee</a>
+        <a href="https://github.com/faalbane/fastchrome/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+        <a href="https://github.com/faalbane/fastchrome/blob/main/SECURITY.md" target="_blank" rel="noopener">Security</a>
+      </div>
+      <div>FastChrome is an independent open-source project built on Chromium and is not affiliated with or endorsed by Google LLC.</div>
+    </div>
+  </footer>
+
+  <script>
+    // 10-Browser 30-tab verified data (README.md / benchmarks/results/browsers.json)
+    const RACE_DATA = [
+      { name: "FastChrome", mb: 299, cls: "winner" },
+      { name: "Safari", mb: 1080, cls: "safari" },
+      { name: "Edge", mb: 1281, cls: "" },
+      { name: "Chrome", mb: 1349, cls: "chrome" },
+      { name: "Helium", mb: 1373, cls: "" },
+      { name: "Brave", mb: 1374, cls: "" },
+      { name: "Firefox", mb: 1962, cls: "" },
+      { name: "Opera", mb: 2305, cls: "" },
+      { name: "LibreWolf", mb: 2423, cls: "" },
+      { name: "DuckDuckGo", mb: 3040, cls: "" },
+    ];
+    const maxMb = 3040;
+    const raceEl = document.getElementById("raceChart");
+    RACE_DATA.forEach((row) => {
+      const pct = Math.max(4, (row.mb / maxMb) * 100).toFixed(1);
+      const div = document.createElement("div");
+      div.className = "bar-row" + (row.cls === "winner" ? " winner" : "");
+      div.innerHTML = `
+        <div class="bar-name">${row.name}</div>
+        <div class="bar-track"><div class="bar-fill ${row.cls}" style="width:${pct}%"></div></div>
+        <div class="bar-val">${row.mb.toLocaleString()} MB</div>
+      `;
+      raceEl.appendChild(div);
+    });
+
+    // Verified M4 1 -> 100 tab data (benchmarks/results/latest.json)
+    const TAB_DATA = {
+      1:   { chrome: 273,  fc: 216, ultra: 211 },
+      10:  { chrome: 618,  fc: 357, ultra: 225 },
+      25:  { chrome: 1142, fc: 370, ultra: 234 },
+      50:  { chrome: 2048, fc: 385, ultra: 247 },
+      100: { chrome: 3850, fc: 403, ultra: 266 },
+    };
+
+    document.querySelectorAll(".tab-pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-pill").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const d = TAB_DATA[btn.dataset.tabs];
+        document.getElementById("ramChrome").textContent = d.chrome.toLocaleString() + " MB";
+        document.getElementById("ramFc").textContent = d.fc.toLocaleString() + " MB";
+        document.getElementById("ramUltra").textContent = d.ultra.toLocaleString() + " MB";
+        const saved = d.chrome - d.fc;
+        const pct = Math.round((saved / d.chrome) * 100);
+        document.getElementById("savingsBadge").textContent =
+          `Saves ${saved.toLocaleString()} MB (-${pct}%)`;
+      });
+    });
+
+    document.getElementById("copyBrew").addEventListener("click", async (e) => {
+      const cmd = document.getElementById("brewCmd").textContent;
+      try {
+        await navigator.clipboard.writeText(cmd);
+        e.currentTarget.textContent = "Copied!";
+        setTimeout(() => { e.currentTarget.textContent = "Copy"; }, 1800);
+      } catch (_) {}
+    });
+  </script>
+</body>
+</html>
