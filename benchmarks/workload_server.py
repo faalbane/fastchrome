@@ -211,12 +211,13 @@ class _WorkloadHandler(http.server.BaseHTTPRequestHandler):
                 app_id = 1
             body = APP_PAGE_HTML.format(app_id=app_id).encode("utf-8")
         else:
-            body = b"<!DOCTYPE html><html><body>Slimium Workload Server OK</body></html>"
+            body = b"<!DOCTYPE html><html><body>FastChrome Workload Server OK</body></html>"
 
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        # Not no-store: that would also bar pages from the back/forward cache and skew that comparison.
+        self.send_header("Cache-Control", "no-cache")
         self.end_headers()
         self.wfile.write(body)
 

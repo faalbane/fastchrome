@@ -70,7 +70,7 @@
 <body>
   <div class="header">
     <span class="brand">🔥 FastChrome</span>
-    <span class="pill" id="statusPill">AUTO TURBO</span>
+    <span class="pill" id="statusPill">ON</span>
   </div>
 
   <div class="grid">
@@ -88,16 +88,21 @@
     </div>
   </div>
 
+  <button class="btn btn-primary" id="updateBtn" hidden></button>
   <button class="btn" id="whitelistBtn">Keep This Site Awake</button>
-  <button class="btn btn-primary" id="settingsBtn">⚙️ Settings &amp; Import from Chrome</button>
+  <button class="btn btn-primary" id="settingsBtn">⚙️ Settings &amp; Import</button>
 
   <details>
     <summary>Advanced ▾</summary>
     <div class="adv">
       <button class="btn" id="hibNow">⚡ Sleep Inactive Tabs Now</button>
       <div class="row">
-        <label for="blockerToggle">Ad &amp; Tracker Turbo Blocker</label>
+        <label for="blockerToggle">Tracker Blocker</label>
         <input id="blockerToggle" type="checkbox" />
+      </div>
+      <div class="row">
+        <label for="updateToggle">Check GitHub daily for updates</label>
+        <input id="updateToggle" type="checkbox" />
       </div>
       <div class="footer" id="footerStats">Tabs put to sleep: 0</div>
     </div>

@@ -1,32 +1,22 @@
+async function showRam() {
+  const mb = await chrome.runtime.sendMessage({ type: "GET_RAM" });
+  if (typeof mb !== "number") return;
+  document.getElementById("ramVal").textContent = mb >= 1024 ? `${(mb / 1024).toFixed(1)}G` : `${mb}M`;
+}
+
 async function refresh() {
   const st = await chrome.runtime.sendMessage({ type: "GET_STATUS" });
   if (!st) return;
   document.getElementById("hotCount").textContent = st.activeTabs;
   document.getElementById("hibCount").textContent = st.hibernatedTabs;
   document.getElementById("blockerToggle").checked = Boolean(st.config.turboBlocker);
+  document.getElementById("updateToggle").checked = Boolean(st.config.updateCheck);
+  const updateBtn = document.getElementById("updateBtn");
+  updateBtn.hidden = !st.update;
+  updateBtn.textContent = `Update to FastChrome ${st.update}`;
   document.getElementById("footerStats").textContent =
-    `Tabs put to sleep this session: ${st.totalDiscards}`;
-  document.getElementById("statusPill").textContent = st.config.enabled ? "AUTO TURBO" : "PAUSED";
-
-  if (st.config.statsUrl) {
-    fetch(st.config.statsUrl)
-      .then((r) => r.json())
-      .then((d) => {
-        if (d && typeof d.phys_mb === "number") {
-          document.getElementById("ramVal").textContent =
-            d.phys_mb >= 1024 ? `${(d.phys_mb / 1024).toFixed(1)}G` : `${Math.round(d.phys_mb)}M`;
-        }
-      })
-      .catch(() => {});
-  }
-
-  const settingsBtn = document.getElementById("settingsBtn");
-  if (st.config.settingsUrl) {
-    settingsBtn.style.display = "block";
-    settingsBtn.dataset.url = st.config.settingsUrl;
-  } else {
-    settingsBtn.style.display = "none";
-  }
+    `Tabs put to sleep this session: ${st.sleptThisSession}`;
+  document.getElementById("statusPill").textContent = st.config.enabled ? "ON" : "PAUSED";
 
   const wlBtn = document.getElementById("whitelistBtn");
   if (!st.currentHost) {
@@ -61,12 +51,18 @@ document.getElementById("blockerToggle").addEventListener("change", async (e) =>
   await refresh();
 });
 
-document.getElementById("settingsBtn").addEventListener("click", async (e) => {
-  const url = e.currentTarget.dataset.url;
-  if (url) {
-    await chrome.tabs.create({ url });
-    window.close();
-  }
+document.getElementById("updateToggle").addEventListener("change", (e) =>
+  chrome.runtime.sendMessage({ type: "UPDATE_CONFIG", config: { updateCheck: e.target.checked } })
+);
+
+document.getElementById("updateBtn").addEventListener("click", () =>
+  chrome.tabs.create({ url: "https://github.com/faalbane/fastchrome/releases/latest" })
+);
+
+document.getElementById("settingsBtn").addEventListener("click", async () => {
+  await chrome.tabs.create({ url: "welcome.html" });
+  window.close();
 });
 
 refresh();
+showRam();

@@ -1,0 +1,18 @@
+[package]
+name = "fastchrome"
+version = "0.6.0"
+edition = "2024"
+description = "Launcher, profile importer and memory probe for FastChrome"
+license = "MIT"
+repository = "https://github.com/faalbane/fastchrome"
+publish = false
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

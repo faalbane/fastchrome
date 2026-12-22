@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>FastChrome settings</title>
+  <link rel="icon" href="icons/icon32.png" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #070b14;
+      --card: #111827;
+      --row: #0b1120;
+      --border: #1f2937;
+      --fire: #f97316;
+      --red: #ef4444;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 40px 20px;
+      font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top, rgba(249, 115, 22, 0.14), transparent 45%) no-repeat var(--bg);
+      color: var(--text);
+    }
+    main { max-width: 720px; margin: 0 auto; }
+    header { display: flex; align-items: center; gap: 18px; margin-bottom: 24px; }
+    header img { width: 64px; height: 64px; }
+    h1 { margin: 0; font-size: 26px; letter-spacing: -0.4px; }
+    h2 { margin: 0; font-size: 17px; }
+    p { margin: 4px 0 0; color: var(--muted); }
+    section { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px; margin-bottom: 16px; }
+    label { display: flex; align-items: center; gap: 10px; margin-top: 14px; cursor: pointer; }
+    input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--fire); flex: none; }
+    #profiles { display: grid; gap: 10px; margin-top: 14px; }
+    .profile { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 14px; border-radius: 10px; background: var(--row); border: 1px solid var(--border); }
+    .profile strong { display: block; }
+    .profile span { color: var(--muted); font-size: 12.5px; }
+    button { border: 0; border-radius: 9px; padding: 10px 16px; font: inherit; font-weight: 700; font-size: 13px; white-space: nowrap; cursor: pointer; color: #fff; background: linear-gradient(135deg, var(--fire), var(--red)); }
+    button:hover { filter: brightness(1.1); }
+    button:disabled { opacity: 0.55; cursor: wait; }
+    button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--fire); outline-offset: 2px; }
+    #status { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: rgba(249, 115, 22, 0.14); border: 1px solid rgba(249, 115, 22, 0.4); }
+    #status:empty { display: none; }
+    #status.error { background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.4); }
+    footer { display: flex; justify-content: space-between; gap: 16px; color: var(--muted); font-size: 12.5px; }
+    a { color: #fdba74; }
+    @media (max-width: 520px) { .profile { flex-direction: column; align-items: stretch; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <img src="icons/icon128.png" alt="" />
+      <div>
+        <h1>Welcome to FastChrome</h1>
+        <p>Chromium that puts unused tabs to sleep, so memory stays low however many you open.</p>
+      </div>
+    </header>
+
+    <section>
+      <h2>Bring your data over</h2>
+      <p>Copies bookmarks, history and site data. Your other browser is not changed. What it replaces here is kept in an “Import Backup” folder.</p>
+      <label>
+        <input type="checkbox" id="cookies" checked />
+        <span>Also stay signed in to websites. macOS asks for permission, because this reads your other browser's login key.</span>
+      </label>
+      <div id="profiles">Looking for other browsers…</div>
+      <div id="status" role="status"></div>
+    </section>
+
+    <section>
+      <h2>Appearance</h2>
+      <label>
+        <input type="checkbox" id="theme" />
+        <span>Flames theme. FastChrome restarts to switch it; your tabs come back.</span>
+      </label>
+    </section>
+
+    <section>
+      <h2>How tabs sleep</h2>
+      <p>The last few tabs you used stay awake. Older ones are unloaded and reload when you click them. Tabs with unsent text, calls, sound, picture-in-picture or a pin are never put to sleep. To keep a site awake, use the FastChrome button in the toolbar.</p>
+    </section>
+
+    <footer>
+      <span>Come back any time from the toolbar button.</span>
+      <a href="https://buymeacoffee.com/faalbane" target="_blank" rel="noopener">☕ Buy me a coffee</a>
+    </footer>
+  </main>
+  <script src="welcome.js"></script>
+</body>
+</html>

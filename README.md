@@ -1,144 +1,142 @@
 <div align="center">
 
-<img src="assets/fastchrome-logo.png" alt="FastChrome Logo" width="180" />
+<img src="assets/fastchrome-logo.png" alt="" width="128" />
 
-# 🔥 FastChrome
+# FastChrome
 
-**Open-source Chromium engineered for insane speed, full Site Isolation, and O(1) infinite-tab memory efficiency.**  
-*Open 100+ tabs without crashing your laptop — **89–90% less RAM** and **faster than both Google Chrome and stock Chromium**.*
+**Chromium that puts unused tabs to sleep, so memory stays low however many you open.**
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE)
-[![Engine: Chromium 159](https://img.shields.io/badge/Chromium-159-f59e0b.svg)](#benchmarks-google-chrome-vs-fastchrome)
-[![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-06b6d4.svg)](#quick-start)
-[![Buy Me a Coffee](https://img.shields.io/badge/☕_Tip_Jar-Buy_Me_a_Coffee-ff813f.svg)](#support-fastchrome-☕)
+<a href="https://github.com/faalbane/fastchrome/releases/latest/download/FastChrome-arm64.dmg"><img src="assets/download.svg" alt="Download FastChrome for Mac" height="72" /></a>
+&nbsp;
+<a href="https://buymeacoffee.com/faalbane"><img src="assets/coffee.svg" alt="Buy me a coffee" height="72" /></a>
+
+Free and open source · [Homebrew and other ways to install](#install)
 
 </div>
 
 ---
 
-## Why FastChrome?
-
-Stock Google Chrome spawns a new OS process for almost every origin you open and keeps dozens of background DOM trees, decoded images, BackForwardCache snapshots, spare renderers, and Google background services hot in RAM. Open 100 tabs and Chrome burns **4+ GB of physical RAM (11–12 GB RSS) across 108 processes**.
-
-**FastChrome v0.3.0** runs at **maximum speed + maximum memory efficiency out of the box** (with zero setup and **full Site Isolation preserved by default**):
-
-- **O(1) Infinite-Tab Memory Engine:** Native MV3 `chrome.tabs.discard()` LRU hibernation + concurrent non-blocking CDP OOM Shield keeps your active hot tabs instant while automatically hibernating idle background tabs—so **100 tabs uses ~422–464 MB instead of 4,041 MB**.
-- **Full Site Isolation Kept ON by Default:** Our v0.3.0 ablation proved FastChrome hits **434 MB (-89%) at 100 tabs** *without* disabling Chromium's per-origin Site Isolation (`--process-per-site` is no longer needed!).
-- **Ablation-Verified Chromium 159 Speed Stack:** Uses Chromium 159's native Apple Metal **`SkiaGraphite`** + **`BoostRenderProcessForLoading`** + **`ParallelDownloading`** + **`ZstdContentEncoding`** + **`MemoryPurgeInBackground`** + **`V8FlushCodeBasedOnTabVisibility`** + **`CompressParkableStrings`** (all verified present in the Chromium 159 binary; every placebo or regressing legacy flag was stripped via empirical ablation).
-- **200-Rule Native C++ Tracker/Ad Turbo Blocker:** Runs natively inside Chromium's C++ `declarativeNetRequest` engine (zero JS overhead per request) to strip major ad-tech, analytics, and session-replay bloat before it burns CPU or RAM.
-- **Direct RAM-Pressure Shield + Lazy Unsaved-Form Protection:** Reads live kernel physical RAM in <1 ms to sleep bloated idle mega-SPAs (Gmail/YouTube/X) whenever total RAM crosses budget—while running a zero-overhead lazy check right before sleep so you never lose unsaved form drafts.
-- **Google Search in Address Bar Out of the Box:** Overrides Ungoogled Chromium's `"No Search"` default with Google Search (with live suggestions) while letting you switch search engines anytime in `chrome://settings/search`.
-- **Auto-Detected First-Run Browser Importer & In-Browser Settings:** On first open, FastChrome automatically scans all installed Chrome, Chrome Beta/Canary, Brave, Arc, Edge, and Vivaldi profiles and lets you **1-click import Bookmarks, History, Local Storage & Login Cookies** (using official macOS Keychain consent + native Apple `CommonCrypto`) with an atomic zero-corruption relaunch. Reopen anytime from the 🔥 toolbar popup → **⚙️ Settings & Import from Chrome**.
-- **🔥 Built-In Flames Theme (Default, Easily Toggleable):** Ships with a sleek, lightweight obsidian-and-flames browser theme ([`theme/`](theme/)) enabled by default—toggle it on/off in 1 click from FastChrome Settings or swap to any theme in `chrome://settings/appearance`.
-- **In-Browser 1-Click Mode Switcher:** Click the 🔥 FastChrome toolbar icon anytime to toggle **Max (Default)** / **Ultra** / **Multi**, whitelist any site, or hibernate all inactive tabs with zero restart.
-
----
-
-## Benchmarks: Google Chrome vs. FastChrome
-
-Executed head-to-head on an **Apple M4 (24 GB RAM, macOS 26.2)** on the **exact same Chromium 159 milestone**, using fresh isolated profiles and a reproducible local multi-origin SPA workload (`app-01.localhost` … `app-100.localhost` — each tab is a distinct origin with 900+ DOM nodes, an 800×400 Canvas, ~6 MB JS state, and a live 1s ticker).
-
-Memory is measured directly from the macOS kernel via `libproc` (`proc_pid_rusage` → `ri_phys_footprint`, matching Activity Monitor's **Memory** column) summed across the **entire browser process tree**.
-
-| Browser (Chromium 159) | Cold Startup | DOM + JS + Canvas | 10 Tabs | 25 Tabs | 50 Tabs | **100 Tabs** | **Processes @ 100** |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| **Google Chrome (stock)** | 3,261 ms *(1,791 ms warm)* | 1,384 ms *(167 ms warm)* | 772 MB | 1,354 MB | 2,202 MB | **4,041 MB** *(11.0 GB RSS)* | 108 (103 renderers) |
-| **Ungoogled Chromium (stock)** | 1,438 ms | 152 ms | 698 MB *(-10%)* | 1,294 MB *(-4%)* | 2,172 MB *(-1%)* | **3,988 MB** *(-1%)* | 107 (103 renderers) |
-| **🔥 FastChrome (`default`)** | **1,157 ms** | **150 ms** *(Canvas 5.9 ms)* | **399 MB** *(-48%)* | **420 MB** *(-69%)* | **403 MB** *(-82%)* | **464 MB** *(**-89%**)* | **10** *(**-91%**)* |
-| **🔥 FastChrome (`strict-iso`)** | **1,186 ms** | **136 ms** | **390 MB** *(-49%)* | **402 MB** *(-70%)* | **406 MB** *(-82%)* | **434 MB** *(**-89%**)* | **10** *(**-91%**)* |
-| **🔥 FastChrome (`ultra`)** | **922 ms** | **100 ms** *(DOM 52 ms, JS 31 ms)* | **366 MB** *(-53%)* | **368 MB** *(-73%)* | **378 MB** *(-83%)* | **422 MB** *(**-90%**)* | **9** *(**-92%**)* |
-
 <p align="center">
-  <img src="benchmarks/results/memory_benchmark.svg" alt="FastChrome vs Chrome Memory Benchmark Chart" />
+  <img src="benchmarks/results/memory_benchmark.svg" alt="Memory by number of open tabs. At 100 tabs Google Chrome uses 3,991 MB and FastChrome 500 MB." width="760" />
 </p>
 
-<p align="center">
-  <img src="benchmarks/results/speed_benchmark.svg" alt="FastChrome vs Chrome Speed & Process Count Chart" />
-</p>
+## What you get
 
-> **Verify it yourself:**
-> ```bash
-> python3 benchmarks/bench.py --tabs 10,25,50,100
-> python3 benchmarks/live_bench.py
-> ```
-> Raw JSON results: [`benchmarks/results/latest.json`](benchmarks/results/latest.json) · [`benchmarks/results/live_web.json`](benchmarks/results/live_web.json)
+- **Low memory at any number of tabs.** The tabs you used last stay awake. The rest sleep, and wake when you click them.
+- **Sleep that doesn't lose your work.** FastChrome looks inside a tab before putting it to sleep, and leaves it alone if there is [something to lose](#which-tabs-sleep).
+- **A built-in blocker** for about 200 trackers and ad networks. It never blocks a site you visit yourself.
+- **Your things from Chrome.** Bring over bookmarks, history and logins from Chrome, Brave, Arc, Edge or Vivaldi with one click.
+- **Nothing running next to it.** No background helper, no local server, no open ports. FastChrome's own part is a 750 KB program that prepares your profile, turns into the browser, and is gone.
 
-### Live Public Web & Tab-Wake Latency (`benchmarks/live_bench.py`)
+## The numbers
 
-| Metric | Google Chrome (stock) | 🔥 FastChrome v0.4.0 |
+Measured on an Apple M4 with 24 GB on macOS 26.2 with Chrome 159.0.8154.108 and Chromium 159.0.8154.112, on 21 December 2026. Every tab is a different site with 900 elements, a canvas and about 6 MB of JavaScript data. Memory is what macOS counts for all of the browser's processes together, the same figure as Activity Monitor's Memory column.
+
+| Open tabs | 10 | 25 | 50 | 100 |
+|---|---:|---:|---:|---:|
+| Google Chrome | 726 MB | 1,201 MB | 2,067 MB | 3,991 MB |
+| Chromium | 634 MB | 1,145 MB | 2,043 MB | 3,854 MB |
+| **FastChrome** | 451 MB | 439 MB | 458 MB | 500 MB |
+| **FastChrome** `ultra` | 373 MB | 359 MB | 375 MB | 381 MB |
+
+`ultra` keeps 2 tabs awake and the default keeps 4.
+
+**Is it faster?** Not at drawing a page. It is the same engine, and all three browsers took 77 ms for our test page. From launch to a finished page took FastChrome 0.9 s, Chrome 1.0 s and plain Chromium 0.7 s; loading our extension costs a little. A page heavy with trackers can finish much sooner, because they don't load. Other pages took about as long as in Chrome, or up to a tenth of a second longer. Clicking a sleeping tab loads its page again, so it is as quick as your connection to that site.
+
+Real websites, median of nine loads with the middle half of the results in brackets:
+
+| Finished loading | Google Chrome | FastChrome |
 |---|---:|---:|
-| **The Verge** *(ad-heavy news)* | >20,124 ms *(timeout)* | **665 ms interactive / 4,969 ms load (>4× faster)** |
-| **Wikipedia** | 1,275 ms interactive / 1,486 ms load | **156 ms interactive / 383 ms load (3.9× faster)** |
-| **MDN Docs** | 185 ms interactive | **121 ms interactive (-35%)** |
-| **Post-navigation Physical RAM** | 947 MB *(14 procs)* | **713 MB (-25%, 10 procs)** |
-| **Hibernated Tab Wake Latency** | — | **235.5 ms median** *(~0.23s)* |
+| The Verge | didn't finish in 25 s | 3.3 s (2.9 to 3.9) |
+| Wikipedia | 0.3 s (0.3 to 9.5) | 0.4 s (0.3 to 0.6) |
+| MDN | 0.2 s (0.2 to 0.3) | 0.3 s (0.2 to 0.3) |
+| Hacker News | 0.5 s (0.4 to 0.6) | 0.5 s (0.5 to 0.8) |
+| Memory with all four open | 1,586 MB | 943 MB |
 
----
+Every number here is in [`benchmarks/results`](benchmarks/results), and you can [run them yourself](#benchmarks). We also tested about 30 "make Chromium faster" flags and [removed nearly all of them](docs/ENGINE.md), because they did nothing or made things worse.
 
-## Quick Start
+## Install
 
-### 1. Install Open-Source Chromium Engine (macOS)
+**Download:** [FastChrome for Mac](https://github.com/faalbane/fastchrome/releases/latest/download/FastChrome-arm64.dmg) (Apple silicon, macOS 13 or later). Open it and drag FastChrome to Applications.
 
-```bash
-brew install --cask ungoogled-chromium
-xattr -dr com.apple.quarantine /Applications/Chromium.app
-```
-
-*(On Linux, install `ungoogled-chromium` or `chromium` via your package manager.)*
-
-### 2. Clone & Install Native `FastChrome.app`
+**Homebrew:**
 
 ```bash
-git clone https://github.com/faalbane/fastchrome.git
-cd fastchrome
-./install.sh
+brew tap faalbane/fastchrome https://github.com/faalbane/fastchrome
 ```
-
-This installs **`~/Applications/FastChrome.app`** (with the Dock-matched flaming Chrome squircle icon) so you can launch FastChrome straight from Spotlight, Launchpad, or the Dock.
-
-### 3. Import Your Chrome Bookmarks, History & Login Cookies (Optional)
-
-Don't want to log into everything again? Migrate your existing Google Chrome profile in one command:
 
 ```bash
-# List your Chrome profiles (Default, Profile 1, etc.)
-./bin/fastchrome import-chrome --list
-
-# Import bookmarks, history, favicons, local storage & login cookies
-# (macOS will show its native Keychain authorization prompt; close FastChrome first)
-./bin/fastchrome import-chrome --from-profile "Default" --cookies
+brew install --cask fastchrome
 ```
 
-### 4. Launch from Terminal (Optional)
+**From source**, also on Intel Macs and Linux. You need [Rust](https://rustup.rs), and on Linux an installed `chromium`.
 
 ```bash
-./bin/fastchrome launch                 # Default: Max Speed + O(1) Memory + Full Site Isolation
-./bin/fastchrome launch --profile ultra # Ultra-low RAM preset (sub-425 MB at 100 tabs)
-./bin/fastchrome launch --no-blocker    # Disable built-in C++ tracker/ad blocker
+git clone https://github.com/faalbane/fastchrome.git && ./fastchrome/install.sh
 ```
 
-**Smart Tab Protection:** FastChrome **never** hibernates your active tab, pinned tabs, tabs playing audio/video/calls, or any domain you click **"Keep This Site Awake"** on in the 🔥 toolbar popup.
+FastChrome looks for a new version once a day and shows an arrow on its toolbar button when there is one.
 
----
+## Which tabs sleep
 
-## Custom C++ Chromium Fork & Cloud Build
+By default the four tabs you used last stay awake. Others sleep once you have left them for ten minutes, or sooner when there are more than four. FastChrome also has a memory budget, an eighth of your Mac's memory. Above it, only the tabs you are looking at stay awake.
 
-Want to compile a standalone C++ FastChrome binary from upstream Chromium source with `ThinLTO + PGO + -O3` and our 6 C++ patches (`SpareRenderer=OFF`, `BackForwardCache=OFF`, aggressive Memory Saver defaults, 1s `PartitionAlloc` reclaimer, 5s background timer throttling, `-O3`)?
+These never sleep:
 
-- **C++ Patches:** [`chromium-patches/`](chromium-patches/)
-- **GN Build Configs:** [`build/args.macos-arm64.gn`](build/args.macos-arm64.gn), [`build/args.linux-x64.gn`](build/args.linux-x64.gn)
-- **GitHub Actions Cloud Builder:** [`.github/workflows/build-chromium.yml`](.github/workflows/build-chromium.yml)
+- the tab on screen, pinned tabs, and sites you choose with *Keep this site awake*
+- anything playing sound, in a call, showing a video stream or in picture-in-picture
+- a page with text you typed, a file you added, or changes it would warn you about before closing
+- a page that may use your microphone or camera, or send you notifications
+- PDFs, and pages connected to a USB device
 
----
+## Good to know
 
-## Support FastChrome ☕
+- **Extensions:** the Chrome Web Store's install button does not work in ungoogled-chromium, which FastChrome is built on. [This extension](https://github.com/NeverDecaf/chromium-web-store) adds it.
+- **Importing** does not include saved passwords or extensions.
+- **No Google account:** no sync, and no Netflix or other sites that need Widevine.
+- **Privacy:** there is no telemetry. FastChrome asks GitHub once a day for the newest version number, which you can turn off. The address bar sends what you type to Google for suggestions, like Chrome. Another search engine in `chrome://settings/search` stops that.
+- **Security updates** come from Chromium by way of ungoogled-chromium, so FastChrome gets them a few days after Chrome does.
 
-FastChrome is 100% free and open source under the MIT License. If it saved your laptop from taking off into orbit, drop a coffee in the tip jar:
+## From the terminal
 
-> **☕ Tip Jar:** *(Add your Buy Me a Coffee / Ko-fi / GitHub Sponsors link here before Product Hunt launch!)*
+```bash
+fastchrome --profile ultra      # keep 2 tabs awake, and use a separate profile
+```
 
----
+```bash
+fastchrome --hot-tabs 8 --idle-sec 1800
+```
 
-<div align="center">
-<sub>FastChrome is an independent open-source project built on Chromium and is not affiliated with, sponsored by, or endorsed by Google LLC.</sub>
-</div>
+```bash
+fastchrome import --list        # then: fastchrome import --browser chrome --from-profile Default --cookies
+```
+
+`fastchrome --help` lists the rest. Chromium's own flags work too.
+
+## Benchmarks
+
+```bash
+cargo build --release && python3 benchmarks/bench.py
+```
+
+This takes about fifteen minutes and needs Google Chrome and Chromium in Applications. The browsers take turns in random order, with a warm-up that isn't counted. `live_bench.py` loads real websites, and `ablate.py` tells you whether a Chromium flag is worth having.
+
+## How it is built
+
+| | |
+|---|---|
+| [`src`](src) | The launcher in Rust: prepares the profile and becomes Chromium. Also answers the extension's questions about memory and does the importing |
+| [`extension`](extension) | Decides which tabs sleep. The toolbar button, the welcome page and the tracker list |
+| [`packaging`](packaging) | Builds, signs and notarizes the app |
+| [`docs/ENGINE.md`](docs/ENGINE.md) | What we change in Chromium, what we don't, and the measurements behind it |
+| [`docs/RELEASING.md`](docs/RELEASING.md) | How to make a release |
+
+Tests: `cargo test`, then `python3 -m unittest discover -s tests`, which drives the real browser.
+
+Found a bug? [Open an issue](https://github.com/faalbane/fastchrome/issues/new/choose). For security problems, see [SECURITY.md](SECURITY.md).
+
+## Support
+
+FastChrome is free. If it is useful to you, you can [buy me a coffee](https://buymeacoffee.com/faalbane).
+
+[MIT License](LICENSE). FastChrome is an independent project built on Chromium. It is not affiliated with or endorsed by Google.
