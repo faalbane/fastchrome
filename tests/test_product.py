@@ -143,10 +143,18 @@ class Product(Browser):
         """Paths of the sleeping tabs."""
         return sorted(t["url"].removeprefix(self.base) for t in self.tabs() if t["discarded"])
 
+    def awake(self) -> str:
+        """What the engine knows about the tabs that are awake, for failure messages."""
+        return json.dumps(self.engine("""(async () => {
+          const r = await loadRecency(), now = Date.now(), ago = (t) => Math.round((now - (t || 0)) / 1000);
+          return (await chrome.tabs.query({})).filter((t) => !t.discarded).map((t) => ({ url: t.url, active: t.active,
+            status: t.status, audible: t.audible, seen: ago(r.lastSeen[t.id]), accessed: ago(t.lastAccessed),
+            keep: ago(r.keepUntil[t.id]) }));
+        })()"""), indent=1)
+
     def sweep_later(self, seconds: int) -> None:
         """Runs a sweep that believes this much time has passed."""
-        self.engine(f"(async()=>{{const now=Date.now;Date.now=()=>now()+{seconds}*1000;"
-                    "try{await sweepTabs(false)}finally{Date.now=now}})()")
+        self.engine(f"sweepTabs(false, Date.now() + {seconds} * 1000)")
 
     def sweep_an_hour_later(self) -> None:
         self.sweep_later(3700)
@@ -235,11 +243,10 @@ class TestNothingIsLost(unittest.TestCase):
         self.b.type_into(self.b.open("/plain-form"), "my draft")
         for i in range(14):
             self.b.open(f"/plain?{i}")
-        for _ in range(3):  # on a slow machine some tabs don't answer in time and get another turn
-            self.b.sweep_an_hour_later()
+        self.b.sweep_an_hour_later()
         asleep = self.b.asleep()
         self.assertNotIn("/plain-form", asleep)
-        self.assertGreaterEqual(len(asleep), 12)
+        self.assertGreaterEqual(len(asleep), 12, self.b.awake())
 
     def test_draft_when_sleeping_everything_now(self) -> None:
         self.b.type_into(self.b.open("/plain-form"), "my draft")

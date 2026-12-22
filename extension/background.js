@@ -262,7 +262,7 @@ function pickCandidates(tabs, cfg, recency, now, ramOverBudget, forceAllInactive
   return { candidates, moreSoon: candidates.length < Math.min(excess, idle.length) };
 }
 
-async function runSweep(forceAllInactive) {
+async function runSweep(forceAllInactive, now) {
   const cfg = await loadConfig();
   if (!cfg.enabled && !forceAllInactive) return { discardedNow: 0 };
 
@@ -276,7 +276,6 @@ async function runSweep(forceAllInactive) {
   if (!forceAllInactive && tabs.filter((t) => !t.discarded).length <= 1) return { discardedNow: 0 };
   const ramMb = forceAllInactive ? null : await queryLiveRamMb();
   const ramOverBudget = ramMb !== null && ramMb > cfg.ramBudgetMb;
-  const now = Date.now();
   const { candidates, moreSoon } = pickCandidates(tabs, cfg, recency, now, ramOverBudget, forceAllInactive);
   if (moreSoon) scheduleSweep(NEW_TAB_GRACE_MS);
 
@@ -313,8 +312,8 @@ async function runSweep(forceAllInactive) {
 // Alarms, tab switches and the popup can all ask at once; overlapping sweeps would double-inspect.
 let sweepQueue = Promise.resolve();
 
-function sweepTabs(forceAllInactive = false) {
-  const run = sweepQueue.then(() => runSweep(forceAllInactive));
+function sweepTabs(forceAllInactive = false, now = undefined) {
+  const run = sweepQueue.then(() => runSweep(forceAllInactive, now ?? Date.now()));
   sweepQueue = run.catch(() => {});
   return run;
 }
