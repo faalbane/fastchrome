@@ -4,7 +4,7 @@
 # brew install --cask fastchrome
 cask "fastchrome" do
   version "0.6.0"
-  sha256 "0000000000000000000000000000000000000000000000000000000000000000" # set by packaging/release.sh
+  sha256 "124d5f15e99dd62c07b184bcf50c2e165ee7dd45a894709121f85cd0c43e0d83" # set by packaging/release.sh
 
   url "https://github.com/faalbane/fastchrome/releases/download/v#{version}/FastChrome-arm64.dmg"
   name "FastChrome"
