@@ -41,17 +41,17 @@ Measured on an Apple M4 with 24 GB on macOS 26.2 with Chrome 159.0.8154.108 and 
 
 `ultra` keeps 2 tabs awake and the default keeps 4.
 
-**Is it faster?** Not at drawing a page. It is the same engine, and all three browsers took 77 ms for our test page. From launch to a finished page took FastChrome 0.9 s, Chrome 1.0 s and plain Chromium 0.7 s; loading our extension costs a little. Pages with a lot of trackers can finish much sooner, because the trackers don't load. Clicking a sleeping tab loads its page again, so it is as quick as your connection to that site.
+**Is it faster?** Not at drawing a page. It is the same engine, and all three browsers took 77 ms for our test page. From launch to a finished page took FastChrome 0.9 s, Chrome 1.0 s and plain Chromium 0.7 s; loading our extension costs a little. A page heavy with trackers can finish much sooner, because they don't load. Other pages took about as long as in Chrome, or up to a tenth of a second longer. Clicking a sleeping tab loads its page again, so it is as quick as your connection to that site.
 
 Real websites, median of nine loads with the middle half of the results in brackets:
 
 | Finished loading | Google Chrome | FastChrome |
 |---|---:|---:|
-| The Verge | didn't finish in 25 s | 2.8 s (2.1 to 3.6) |
-| Wikipedia | 0.7 s (0.4 to 15.3) | 0.4 s (0.4 to 0.5) |
-| MDN | 0.2 s (0.1 to 0.3) | 0.3 s (0.2 to 0.4) |
-| Hacker News | 0.8 s (0.5 to 1.6) | 0.5 s (0.5 to 0.6) |
-| Memory with all four open | 1,430 MB | 913 MB |
+| The Verge | didn't finish in 25 s | 3.3 s (2.9 to 3.9) |
+| Wikipedia | 0.3 s (0.3 to 9.5) | 0.4 s (0.3 to 0.6) |
+| MDN | 0.2 s (0.2 to 0.3) | 0.3 s (0.2 to 0.3) |
+| Hacker News | 0.5 s (0.4 to 0.6) | 0.5 s (0.5 to 0.8) |
+| Memory with all four open | 1,586 MB | 943 MB |
 
 Every number here is in [`benchmarks/results`](benchmarks/results), and you can [run them yourself](#benchmarks). We also tested about 30 "make Chromium faster" flags and [removed nearly all of them](docs/ENGINE.md), because they did nothing or made things worse.
 

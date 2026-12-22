@@ -1,112 +1,112 @@
 {
-  "machine": "Apple M4, 24 GB, macOS ",
+  "machine": "Apple M4, 24 GB, macOS 26.2",
   "date": "2026-12-21",
   "rounds": 9,
   "sites": {
     "The Verge": {
       "Google Chrome": {
         "interactive_ms": {
-          "median": 346.1,
-          "q1": 244.6,
-          "q3": 414.7
+          "median": 225.8,
+          "q1": 119.3,
+          "q3": 267.2
         },
         "load_ms": {
           "median": 25000.0,
-          "q1": 10434.8,
+          "q1": 7988.0,
           "q3": 25000.0
         },
         "requests": {
-          "median": 273.0,
-          "q1": 181.2,
-          "q3": 323.5
+          "median": 287,
+          "q1": 283.0,
+          "q3": 329.0
         }
       },
       "FastChrome": {
         "interactive_ms": {
-          "median": 256.3,
-          "q1": 181.0,
-          "q3": 323.4
+          "median": 246.2,
+          "q1": 228.4,
+          "q3": 285.4
         },
         "load_ms": {
-          "median": 2783.7,
-          "q1": 2071.5,
-          "q3": 3628.8
+          "median": 3349.8,
+          "q1": 2906.0,
+          "q3": 3879.9
         },
         "requests": {
-          "median": 253,
-          "q1": 240.0,
-          "q3": 300.5
+          "median": 291,
+          "q1": 258.5,
+          "q3": 292.5
         }
       }
     },
     "Wikipedia": {
       "Google Chrome": {
         "interactive_ms": {
-          "median": 246.4,
-          "q1": 167.8,
-          "q3": 5765.6
+          "median": 233.9,
+          "q1": 178.6,
+          "q3": 9346.9
         },
         "load_ms": {
-          "median": 668.5,
-          "q1": 384.0,
-          "q3": 15279.7
-        },
-        "requests": {
-          "median": 39,
-          "q1": 22.0,
-          "q3": 39.0
-        }
-      },
-      "FastChrome": {
-        "interactive_ms": {
-          "median": 267.3,
-          "q1": 199.1,
-          "q3": 315.3
-        },
-        "load_ms": {
-          "median": 377.9,
-          "q1": 356.5,
-          "q3": 455.8
+          "median": 311.9,
+          "q1": 289.5,
+          "q3": 9474.1
         },
         "requests": {
           "median": 22,
           "q1": 22.0,
-          "q3": 39.0
+          "q3": 38.0
+        }
+      },
+      "FastChrome": {
+        "interactive_ms": {
+          "median": 285,
+          "q1": 235.0,
+          "q3": 312.3
+        },
+        "load_ms": {
+          "median": 352.1,
+          "q1": 307.1,
+          "q3": 555.5
+        },
+        "requests": {
+          "median": 22,
+          "q1": 22.0,
+          "q3": 30.5
         }
       }
     },
     "MDN": {
       "Google Chrome": {
         "interactive_ms": {
-          "median": 71.4,
-          "q1": 62.5,
-          "q3": 146.0
+          "median": 66.9,
+          "q1": 61.4,
+          "q3": 120.9
         },
         "load_ms": {
-          "median": 227.6,
-          "q1": 146.4,
-          "q3": 309.9
+          "median": 171.7,
+          "q1": 153.7,
+          "q3": 257.9
         },
         "requests": {
           "median": 62,
-          "q1": 62.0,
-          "q3": 63.0
+          "q1": 59.5,
+          "q3": 62.0
         }
       },
       "FastChrome": {
         "interactive_ms": {
-          "median": 123.6,
-          "q1": 104.0,
-          "q3": 216.8
+          "median": 99.7,
+          "q1": 88.7,
+          "q3": 115.5
         },
         "load_ms": {
-          "median": 306.5,
-          "q1": 236.0,
-          "q3": 421.1
+          "median": 256.2,
+          "q1": 242.1,
+          "q3": 307.9
         },
         "requests": {
           "median": 62,
-          "q1": 62.0,
+          "q1": 56.5,
           "q3": 62.0
         }
       }
@@ -114,14 +114,14 @@
     "Hacker News": {
       "Google Chrome": {
         "interactive_ms": {
-          "median": 682,
-          "q1": 444.5,
-          "q3": 1542.4
+          "median": 428.4,
+          "q1": 376.3,
+          "q3": 463.2
         },
         "load_ms": {
-          "median": 842.7,
-          "q1": 500.0,
-          "q3": 1609.3
+          "median": 482.7,
+          "q1": 433.1,
+          "q3": 554.2
         },
         "requests": {
           "median": 5,
@@ -131,33 +131,33 @@
       },
       "FastChrome": {
         "interactive_ms": {
-          "median": 430.2,
-          "q1": 405.8,
-          "q3": 541.6
+          "median": 476.7,
+          "q1": 449.3,
+          "q3": 730.4
         },
         "load_ms": {
-          "median": 504.9,
-          "q1": 463.6,
-          "q3": 599.0
+          "median": 546.3,
+          "q1": 505.1,
+          "q3": 785.6
         },
         "requests": {
           "median": 5,
           "q1": 5.0,
-          "q3": 6.0
+          "q3": 5.0
         }
       }
     }
   },
   "memory_mb": {
     "Google Chrome": {
-      "median": 1430.0,
-      "q1": 1284.0,
-      "q3": 1604.4
+      "median": 1586.1,
+      "q1": 1479.0,
+      "q3": 1697.2
     },
     "FastChrome": {
-      "median": 913.1,
-      "q1": 792.7,
-      "q3": 960.7
+      "median": 942.6,
+      "q1": 893.2,
+      "q3": 988.0
     }
   }
 }

@@ -22,6 +22,8 @@ const DEFAULT_CONFIG = {
 const USER_KEYS = ["whitelist", "turboBlocker", "updateCheck"];
 const NATIVE_HOST = "dev.fastchrome.host";
 const INSPECT_TIMEOUT_MS = 1500;
+const INSPECT_AT_ONCE = 4;
+const NO_ANSWER = "no answer";
 const NEW_TAB_GRACE_MS = 8000;
 // How long to believe a tab that said it has something to lose, before asking it again.
 const RECHECK_MS = 5 * 60 * 1000;
@@ -190,20 +192,21 @@ async function findReasonToStayAwake() {
   return scan(document) ? "draft" : null;
 }
 
-async function mustStayAwake(tabId) {
+// Returns why this tab has to stay awake, or null.
+async function reasonToStayAwake(tabId) {
   let timer;
   const timeout = new Promise((resolve) => {
-    timer = setTimeout(() => resolve("unresponsive"), INSPECT_TIMEOUT_MS);
+    timer = setTimeout(() => resolve(NO_ANSWER), INSPECT_TIMEOUT_MS);
   });
   try {
     const inspection = chrome.scripting
       .executeScript({ target: { tabId, allFrames: true }, func: findReasonToStayAwake })
       .then((frames) => frames.map((f) => f.result).find(Boolean) || null);
-    return Boolean(await Promise.race([inspection, timeout]));
+    return await Promise.race([inspection, timeout]);
   } catch (err) {
     // Network error pages and the Web Store cannot be scripted and hold nothing worth keeping.
     // Anything else we failed to look at stays awake: never guess with someone's draft.
-    return !/error page|gallery cannot be scripted/i.test(String(err));
+    return /error page|gallery cannot be scripted/i.test(String(err)) ? null : NO_ANSWER;
   } finally {
     clearTimeout(timer);
   }
@@ -277,22 +280,26 @@ async function runSweep(forceAllInactive) {
   const { candidates, moreSoon } = pickCandidates(tabs, cfg, recency, now, ramOverBudget, forceAllInactive);
   if (moreSoon) scheduleSweep(NEW_TAB_GRACE_MS);
 
-  const results = await Promise.all(
-    candidates.map(async ({ id }) => {
-      try {
-        if (cfg.protectUnsavedForms && (await mustStayAwake(id))) {
-          recency.keepUntil[id] = now + RECHECK_MS;
-          return false;
-        }
-        // The user may have switched to this tab while it was being inspected.
-        if ((await chrome.tabs.get(id)).active) return false;
-        await chrome.tabs.discard(id);
-        return true;
-      } catch (_) {
-        return false; // closed mid-sweep
+  const sleepOne = async ({ id }) => {
+    try {
+      const reason = cfg.protectUnsavedForms ? await reasonToStayAwake(id) : null;
+      if (reason) {
+        if (reason !== NO_ANSWER) recency.keepUntil[id] = now + RECHECK_MS;
+        return false;
       }
-    })
-  );
+      // The user may have switched to this tab while it was being inspected.
+      if ((await chrome.tabs.get(id)).active) return false;
+      await chrome.tabs.discard(id);
+      return true;
+    } catch (_) {
+      return false; // closed mid-sweep
+    }
+  };
+  // A few at a time: asking dozens of pages at once makes them all too slow to answer.
+  const results = [];
+  for (let i = 0; i < candidates.length; i += INSPECT_AT_ONCE) {
+    results.push(...(await Promise.all(candidates.slice(i, i + INSPECT_AT_ONCE).map(sleepOne))));
+  }
   await chrome.storage.session.set({ recency });
   const discardedNow = results.filter(Boolean).length;
   if (discardedNow > 0) {
