@@ -273,8 +273,21 @@ class TestWhichTabsSleep(unittest.TestCase):
         self.addCleanup(b.close)
         for i in range(8):
             b.open(f"/plain?{i}")
-        b.sweep_later(20)
+        b.sweep_later(150)
         # Four awake including the one on screen. about:blank is not a web page, so it doesn't count.
+        self.assertEqual(b.asleep(), [f"/plain?{i}" for i in range(4)])
+
+    def test_going_back_and_forth_between_tabs_never_wakes_one(self) -> None:
+        b = Product(hot_tabs=4)
+        self.addCleanup(b.close)
+        for i in range(12):
+            b.open(f"/plain?{i}")
+        b.sweep_later(60)
+        self.assertEqual(b.asleep(), [])
+        # But a pile of new tabs does not stay awake: three times the limit is enough.
+        for i in range(12, 16):
+            b.open(f"/plain?{i}")
+        b.sweep_later(60)
         self.assertEqual(b.asleep(), [f"/plain?{i}" for i in range(4)])
 
     def test_tabs_that_never_sleep_do_not_use_up_the_limit(self) -> None:
@@ -285,10 +298,10 @@ class TestWhichTabsSleep(unittest.TestCase):
         b.engine("chrome.tabs.query({}).then(ts => Promise.all(ts.filter(t => t.url.includes('pinned')).map(t => chrome.tabs.update(t.id, {pinned: true}))))")
         for i in range(10):
             b.open(f"/plain?{i}")
-        b.sweep_later(20)
+        b.sweep_later(150)
         self.assertEqual(b.asleep(), [f"/plain?{i}" for i in range(6)])
         # The four left awake are within the limit, so another sweep changes nothing.
-        b.sweep_later(20)
+        b.sweep_later(150)
         self.assertEqual(len(b.asleep()), 6)
 
     def test_order_survives_an_engine_restart(self) -> None:
@@ -301,7 +314,7 @@ class TestWhichTabsSleep(unittest.TestCase):
         b.restart_engine()
         b.open("/plain?a")
         b.open("/plain?b")
-        b.sweep_later(20)
+        b.sweep_later(150)
         self.assertIn("/plain?middle", b.asleep())
         self.assertNotIn("/plain?oldest", b.asleep())
 

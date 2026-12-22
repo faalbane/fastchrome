@@ -53,7 +53,7 @@ BROWSERS = {
     "DuckDuckGo": "DuckDuckGo.app",
 }
 SITES = 40
-KEYS = {"t": 17, "v": 9, "return": 36, "1": 18, "2": 19, "3": 20, "4": 21, "5": 23, "6": 22, "7": 26, "8": 28}
+KEYS = {"t": 17, "v": 9, "return": 36, "1": 18, "2": 19, "3": 20, "4": 21, "5": 23, "6": 22, "7": 26, "8": 28, "escape": 53}
 
 REPORT = """<script>
 (() => {
@@ -86,6 +86,7 @@ class Pages(http.server.ThreadingHTTPServer):
 
     daemon_threads = True
     speedometer: Path | None = None
+    shot: Callable[[str], None] = staticmethod(lambda name: None)
 
     def __init__(self) -> None:
         super().__init__(("127.0.0.1", 0), Handler)
@@ -364,6 +365,13 @@ def everyday(app: App, srv: Pages, out: dict[str, list[float]], run: str) -> Non
         time.sleep(0.09)  # how long a click takes
         timed("click a link", f"/next?{run}-{i}", let_go, 6)
         time.sleep(0.4)
+    if run.startswith("0-"):
+        press("t", cmd=True)
+        time.sleep(0.5)
+        type_text("app-", 0.08)
+        time.sleep(0.5)
+        srv.shot(f"typing-{app.name}")
+        press("escape")
     for _ in range(3):
         press("t", cmd=True)
         time.sleep(0.5)
@@ -376,7 +384,7 @@ def everyday(app: App, srv: Pages, out: dict[str, list[float]], run: str) -> Non
 def memory(app: App, srv: Pages, out: dict[str, list[float]], run: str) -> None:
     """Opens pages one after another like a morning's work, then leaves the browser alone for a moment."""
     count = 0
-    for want in (1, 5, 10, 20, 40):
+    for want in (1, 10, 30):
         while count < want:
             page = f"/app/{count}?{run}"
             srv.forget()
@@ -385,7 +393,7 @@ def memory(app: App, srv: Pages, out: dict[str, list[float]], run: str) -> None:
                 srv.wait(painted(page), 20)
             count += 1
             time.sleep(1)
-        time.sleep(20)
+        time.sleep(150)  # long enough for browsers that put tabs to sleep, or clean up after themselves
         out[f"{want} tabs"].append(app.memory_mb())
 
 
@@ -402,7 +410,7 @@ def speedometer(app: App, srv: Pages, out: dict[str, list[float]], run: str) -> 
 
 KINDS: dict[str, tuple[Callable[..., None], list[str]]] = {
     "everyday": (everyday, ["launch", "link", "new tab", "switch", "page load", "click a link", "favourite site"]),
-    "memory": (memory, ["1 tabs", "5 tabs", "10 tabs", "20 tabs", "40 tabs"]),
+    "memory": (memory, ["1 tabs", "10 tabs", "30 tabs"]),
     "speedometer": (speedometer, ["speedometer"]),
 }
 
@@ -452,6 +460,7 @@ def main() -> int:
             args.screenshots.mkdir(parents=True, exist_ok=True)
             subprocess.run(["screencapture", "-x", str(args.screenshots / f"{name}.png")], check=False)
 
+    srv.shot = shot
     # The first launch creates a profile and shows welcome screens. Nobody waits for that every day.
     for app in apps:
         app.open(srv.url(0, "/light?first"))

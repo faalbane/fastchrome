@@ -17,15 +17,17 @@ use crate::{Result, host, import, lock, memory};
 struct Level {
     name: &'static str,
     hot_tabs: u64,
+    /// Tabs beyond `hot_tabs` sleep once they have been left for this long.
+    grace_sec: u64,
     idle_sec: u64,
     /// Memory budget as a fraction of the machine's RAM.
     ram_share: u64,
 }
 
 const LEVELS: [Level; 3] = [
-    Level { name: "max", hot_tabs: 4, idle_sec: 600, ram_share: 8 },
-    Level { name: "turbo", hot_tabs: 8, idle_sec: 1800, ram_share: 4 },
-    Level { name: "ultra", hot_tabs: 2, idle_sec: 30, ram_share: 16 },
+    Level { name: "max", hot_tabs: 4, grace_sec: 120, idle_sec: 600, ram_share: 8 },
+    Level { name: "turbo", hot_tabs: 8, grace_sec: 300, idle_sec: 1800, ram_share: 4 },
+    Level { name: "ultra", hot_tabs: 2, grace_sec: 8, idle_sec: 30, ram_share: 16 },
 ];
 const MIN_BUDGET_MB: u64 = 768;
 
@@ -422,6 +424,7 @@ fn prepare(dir: &Path, opts: &Options) -> Result<()> {
     let budget = (memory::physical_ram_mb() / opts.level.ram_share).max(MIN_BUDGET_MB);
     let config = json!({
         "hotTabLimit": opts.hot_tabs.unwrap_or(opts.level.hot_tabs),
+        "graceSeconds": opts.level.grace_sec,
         "idleDiscardSeconds": opts.idle_sec.unwrap_or(opts.level.idle_sec),
         "ramBudgetMb": opts.ram_limit.unwrap_or(budget),
         "turboBlocker": opts.blocker,

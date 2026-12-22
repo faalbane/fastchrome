@@ -7,6 +7,7 @@
 const DEFAULT_CONFIG = {
   enabled: true,
   hotTabLimit: 4,
+  graceSeconds: 120,
   idleDiscardSeconds: 600,
   ramBudgetMb: 2048,
   turboBlocker: true,
@@ -242,39 +243,48 @@ async function queryLiveRamMb() {
   }
 }
 
-// Returns the tabs to put to sleep, and whether some over the limit are still too new for that.
+// Returns the tabs to put to sleep now, and when the next one is due.
 function pickCandidates(tabs, canSleep, cfg, recency, now, ramOverBudget, forceAllInactive) {
+  const waiting = canSleep.filter((t) => !forceAllInactive && recency.keepUntil[t.id] > now);
   const idle = canSleep
-    .filter((t) => forceAllInactive || !(recency.keepUntil[t.id] > now))
+    .filter((t) => !waiting.includes(t))
     .sort((a, b) => lastUse(a, recency) - lastUse(b, recency));
-  if (forceAllInactive) return { candidates: idle, moreSoon: false };
+  if (forceAllInactive) return { candidates: idle, nextDue: now + RAM_CHECK_MS };
 
   const hotCap = ramOverBudget ? 1 : Math.max(1, cfg.hotTabLimit);
-
   // Tabs that may never sleep (pinned, playing, holding a draft) don't use up the limit.
   const excess = idle.length + tabs.filter((t) => t.active).length - hotCap;
-  const crowded = tabs.filter((t) => !t.discarded).length >= 12;
   const idleMs = Math.max(5, cfg.idleDiscardSeconds) * 1000;
-  const candidates = idle.filter((t, i) => {
-    const age = now - lastUse(t, recency);
-    return age >= idleMs || (i < excess && (age >= NEW_TAB_GRACE_MS || crowded));
-  });
-  return { candidates, moreSoon: candidates.length < Math.min(excess, idle.length) };
+  // Someone going back and forth between a few tabs should not have to wait for any of them.
+  const graceMs = Math.min(idleMs, ramOverBudget ? NEW_TAB_GRACE_MS : cfg.graceSeconds * 1000);
+  const dueAt = (t, i) => {
+    if (i < excess - 2 * hotCap) return 0; // three times the limit is enough, however recent they are
+    return lastUse(t, recency) + (i < excess ? graceMs : idleMs);
+  };
+  const due = idle.map(dueAt);
+  return {
+    candidates: idle.filter((_, i) => due[i] <= now),
+    nextDue: Math.min(
+      now + RAM_CHECK_MS,
+      ...due.filter((at) => at > now),
+      ...waiting.map((t) => recency.keepUntil[t.id]),
+    ),
+  };
 }
 
-// Sets the alarm for when the next tab could be due, or none. Chromium keeps this worker's process
-// (15 MB) for 30 seconds after every event, so an alarm that rings for nothing is not free.
-async function planNextSweep(awake, cfg, recency, now) {
-  if (awake.length === 0) return chrome.alarms.clear("fastchrome-sweep");
-  const due = awake.map((t) => Math.max(lastUse(t, recency) + cfg.idleDiscardSeconds * 1000, recency.keepUntil[t.id] ?? 0));
-  const wait = Math.min(RAM_CHECK_MS, ...due.map((at) => at - now));
-  return chrome.alarms.create("fastchrome-sweep", { when: Date.now() + Math.max(30_000, wait) });
+// Comes back when the next tab is due, or never if none is left that could sleep. Chromium keeps
+// this worker's process (15 MB) for 30 seconds after every event, so waking for nothing is not free.
+async function planNextSweep(waitMs) {
+  await chrome.alarms.clear("fastchrome-sweep");
+  if (waitMs === null) return;
+  if (waitMs < 30_000) scheduleSweep(Math.max(1000, waitMs)); // too soon for an alarm
+  else await chrome.alarms.create("fastchrome-sweep", { when: Date.now() + waitMs });
 }
 
 async function runSweep(forceAllInactive, now) {
   const cfg = await loadConfig();
   if (!cfg.enabled && !forceAllInactive) {
-    await chrome.alarms.clear("fastchrome-sweep");
+    await planNextSweep(null);
     return { discardedNow: 0 };
   }
 
@@ -288,13 +298,12 @@ async function runSweep(forceAllInactive, now) {
   const visibleSplits = new Set(tabs.filter((t) => t.active && t.splitViewId >= 0).map((t) => t.splitViewId));
   const canSleep = tabs.filter((t) => !isProtectedTab(t, cfg, visibleSplits));
   if (canSleep.length === 0) {
-    await planNextSweep([], cfg, recency, now);
+    await planNextSweep(null);
     return { discardedNow: 0 };
   }
   const ramMb = forceAllInactive ? null : await queryLiveRamMb();
   const ramOverBudget = ramMb !== null && ramMb > cfg.ramBudgetMb;
-  const { candidates, moreSoon } = pickCandidates(tabs, canSleep, cfg, recency, now, ramOverBudget, forceAllInactive);
-  if (moreSoon) scheduleSweep(NEW_TAB_GRACE_MS);
+  const { candidates, nextDue } = pickCandidates(tabs, canSleep, cfg, recency, now, ramOverBudget, forceAllInactive);
 
   const sleepOne = async ({ id }) => {
     try {
@@ -317,9 +326,8 @@ async function runSweep(forceAllInactive, now) {
     results.push(...(await Promise.all(candidates.slice(i, i + INSPECT_AT_ONCE).map(sleepOne))));
   }
   await chrome.storage.session.set({ recency });
-  const asleep = new Set(candidates.filter((_, i) => results[i]));
-  await planNextSweep(canSleep.filter((t) => !asleep.has(t)), cfg, recency, now);
   const discardedNow = results.filter(Boolean).length;
+  await planNextSweep(discardedNow < canSleep.length ? nextDue - now : null);
   if (discardedNow > 0) {
     sleptThisSession += discardedNow;
     await chrome.storage.session.set({ sleptThisSession });
