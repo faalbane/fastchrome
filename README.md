@@ -17,7 +17,7 @@ Free and open source · [Homebrew and other ways to install](#install)
 ---
 
 <p align="center">
-  <img src="benchmarks/results/memory_benchmark.svg" alt="Memory by number of open tabs. At 100 tabs Google Chrome uses 3,991 MB and FastChrome 502 MB." width="760" />
+  <img src="benchmarks/results/memory_benchmark.svg" alt="Memory by number of open tabs. At 100 tabs Google Chrome uses 3,991 MB and FastChrome 500 MB." width="760" />
 </p>
 
 ## What you get
@@ -34,10 +34,10 @@ Measured on an Apple M4 with 24 GB on macOS 26.2 with Chrome 159.0.8154.108 and 
 
 | Open tabs | 10 | 25 | 50 | 100 |
 |---|---:|---:|---:|---:|
-| Google Chrome | 731 MB | 1,206 MB | 2,075 MB | 3,991 MB |
-| Chromium | 637 MB | 1,149 MB | 2,046 MB | 3,901 MB |
-| **FastChrome** | 451 MB | 438 MB | 456 MB | 502 MB |
-| **FastChrome** `ultra` | 369 MB | 354 MB | 371 MB | 379 MB |
+| Google Chrome | 726 MB | 1,201 MB | 2,067 MB | 3,991 MB |
+| Chromium | 634 MB | 1,145 MB | 2,043 MB | 3,854 MB |
+| **FastChrome** | 451 MB | 439 MB | 458 MB | 500 MB |
+| **FastChrome** `ultra` | 373 MB | 359 MB | 375 MB | 381 MB |
 
 `ultra` keeps 2 tabs awake and the default keeps 4.
 

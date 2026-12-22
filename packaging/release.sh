@@ -35,7 +35,7 @@ trap 'rm -rf "$staging"' EXIT
 mv dist/FastChrome.app "$staging/"
 ln -s /Applications "$staging/Applications"
 rm -f "$dmg"
-hdiutil create -volname FastChrome -srcfolder "$staging" -fs APFS -format ULMO -quiet "$dmg"
+hdiutil create -volname FastChrome -srcfolder "$staging" -fs APFS -format ULMO "$dmg"
 
 if [[ "$identity" != "-" ]]; then
   codesign --sign "$identity" --timestamp "$dmg"
