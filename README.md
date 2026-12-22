@@ -79,7 +79,7 @@ FastChrome looks for a new version once a day and shows an arrow on its toolbar 
 
 ## Which tabs sleep
 
-By default the four tabs you used last stay awake. Others sleep once you have left them for ten minutes, or sooner when there are more than four. FastChrome also has a memory budget, an eighth of your Mac's memory. Above it, only the tabs you are looking at stay awake.
+By default the four tabs you used last stay awake until you have left them for ten minutes. Others sleep after two minutes, so going back and forth between a few tabs never makes you wait, and no more than twelve are awake at once. FastChrome also has a memory budget, an eighth of your Mac's memory. Above it, only the tabs you are looking at stay awake.
 
 These never sleep:
 

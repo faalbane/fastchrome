@@ -32,7 +32,33 @@ What we add does cost something at launch: about 55 ms on a profile that has bee
 rounds, 95% interval 8 to 116 ms). That is Chromium starting our extension; without it there is no
 measurable difference. Making the theme's images smaller did not help.
 
-Others needed no measurement:
+## Memory with one page open
+
+An almost empty browser is mostly overhead, so this is where a browser's own memory shows. Measured
+45 seconds after opening one simple page on the same M4: FastChrome 0.6 took 178 MB, Chrome 159 MB and
+plain Chromium 138 to 140 MB. FastChrome now takes 125 MB. What went:
+
+| Removed | Saved |
+|---|---:|
+| Wide theme pictures. Chromium keeps several decoded copies of the window frame, so a 1920 px wide one costs 18 MB. Narrow tiles look the same | 22 MB |
+| A hidden web page that draws the address bar's suggestions (`WebUIOmniboxPopup`). The built-in list does the same job | 16 MB |
+| Our extension waking every 30 seconds. Chromium keeps an extension's process for 30 seconds after each event, so it never went away. It now sets one alarm for when the next tab is due, and none if no tab can sleep | 15 MB |
+| The "Gemini in Chrome" helper extension, which cannot work in this engine because its addresses are blanked out | 14 MB, for the first 30 seconds |
+
+The spare renderer process (12 MB) stays, because it makes new tabs faster.
+
+## Links are fetched on press
+
+Chromium normally asks for a page when the mouse button comes up. FastChrome asks when it goes down,
+through Chromium's own speculation rules (`AutoSpeculationRules`). On a server that takes 150 ms to
+answer and a 90 ms press, a click took 110 ms instead of 217 ms, and Chrome took 212 ms. Sites that
+bring their own rules keep them.
+
+It only covers links within the same site, and leaves out downloads, `nofollow`, links with a script
+attached, and addresses that look like an action, such as logging out or deleting. Fetching on hover
+would win more, but it asks for pages nobody clicked.
+
+## Flags that needed no measurement
 
 * **Already on by default on macOS:** `SkiaGraphite`, `BoostRenderProcessForLoading`,
   `PreconnectToSearch`, `HttpCacheNoVarySearch`, `AsyncDns`, `WebAssemblyTiering`,

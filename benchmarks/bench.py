@@ -29,6 +29,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -39,7 +40,7 @@ from benchmarks.browser import CHROME, CHROMIUM, REPO_ROOT, Browser, fastchrome_
 from benchmarks.charts import memory_chart  # noqa: E402
 from benchmarks.workload_server import WorkloadServer  # noqa: E402
 
-SETTLE_SEC = 14  # FastChrome leaves tabs alone for their first 8 s
+SETTLE_SEC = 140  # FastChrome keeps up to twelve tabs awake for two minutes
 APP_READY = "window.__FASTCHROME_APP_READY === true"
 
 
@@ -157,7 +158,9 @@ def main() -> int:
             results["wake"] = measure_wake(srv, 15)
         if args.only in (None, "memory"):
             counts = [int(n) for n in args.tabs.split(",")]
-            results["memory_mb"] = {name: measure_memory(command, srv, counts) for name, command in commands.items()}
+            with ThreadPoolExecutor(2) as pool:  # memory does not depend on how busy the machine is
+                runs = pool.map(lambda command: measure_memory(command, srv, counts), commands.values())
+                results["memory_mb"] = dict(zip(commands, runs))
 
     out_dir.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(results, indent=2) + "\n")
