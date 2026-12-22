@@ -28,9 +28,9 @@ new tabs and Back used 4 rounds, with five tabs open.
 
 No flag made startup, DOM, JavaScript or canvas measurably faster than Chromium's defaults.
 
-What we add does cost something at launch: about 55 ms on a profile that has been used before (40
-rounds, 95% interval 8 to 116 ms). That is Chromium starting our extension; without it there is no
-measurable difference. Making the theme's images smaller did not help.
+What we add did cost something at launch in 0.6: about 55 ms on a profile that has been used before
+(40 rounds, 95% interval 8 to 116 ms). That is Chromium starting our extension; without it there was no
+measurable difference.
 
 ## Memory with one page open
 
@@ -58,6 +58,26 @@ halved the time a click takes, from 217 ms to 110 ms. But a page's script often 
 itself, to ask "Delete this?" for example, and by then the link has already been fetched. In our tests
 that moved a WordPress post to the trash after the user had let go somewhere else, and counted a "like"
 twice. No list of addresses to skip is complete, so it is not worth the 100 ms.
+
+## Switches Chrome turns on from a distance
+
+Google switches features on in Chrome remotely, and ungoogled-chromium removes that. So we tried the
+ones that promise speed or memory, grouped, with [`benchmarks/lab.py`](../benchmarks/lab.py) on
+GitHub's Macs: ten rounds, against FastChrome as it was and a control arm with no change at all.
+[`benchmarks/arms.json`](../benchmarks/arms.json) has the exact lists.
+
+| Group | Result | Decision |
+|---|---|---|
+| Startup: early disk cache and cookies, deferred history and spelling, asynchronous start | Launch no faster than the control | Not used |
+| Loading: early HTML, warm processes, new disk cache | No gain that held up. The new disk cache looked 40 ms faster alone, and did nothing together with the others | Not used |
+| Two spare renderers | No faster, 9 to 14 MB more | Not used |
+| V8's new memory reducer | 16 MB less four seconds after loading five tabs, but no less after 45 seconds | Not used |
+| PartitionAlloc and graphics memory switches | No difference | Not used |
+| No spare renderer, low-end device mode | 10 to 18 MB less, and slower tabs | Not used |
+| New V8 compilers (`turbolev`, `sparkplug_plus`) | Speedometer 3.1: 21.8 and 22.1, against 21.9 and 22.9 without | Not used |
+
+Moving the network, graphics or audio service into the browser process would save memory too. We
+don't: one crash or break-in there would then reach everything.
 
 ## Flags that needed no measurement
 
