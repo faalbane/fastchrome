@@ -153,7 +153,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.answer(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 6"><rect width="9" height="6" '
                             f'fill="hsl({int(name) * 12},60%,50%)"/></svg>'.encode(), "image/svg+xml")
         elif self.server.speedometer and path.startswith("/speedometer/"):
-            self.speedometer(path.removeprefix("/speedometer/") or "index.html")
+            self.speedometer(urllib.parse.unquote(path.removeprefix("/speedometer/")) or "index.html")
         else:
             self.answer(b"", "text/plain", 404)
 
@@ -161,6 +161,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         root = self.server.speedometer
         assert root is not None
         file = (root / name).resolve()
+        if file.is_dir():
+            file /= "index.html"
         if not file.is_relative_to(root) or not file.is_file():
             return self.answer(b"", "text/plain", 404)
         body = file.read_bytes()
