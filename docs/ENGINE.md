@@ -18,7 +18,7 @@ new tabs and Back used 4 rounds, with five tabs open.
 
 | Change | Result | Decision |
 |---|---|---|
-| Back/forward cache of 3 pages per tab (Chromium: 6) | Three times Back takes 12 ms each. With 1 page, as in 0.6, the second and third took 85 ms. The two extra pages cost 13 MB for articles and 88 MB for heavy web apps, and only in tabs that are awake | **Kept** |
+| Back/forward cache of 3 pages per tab (Chromium: 6) | Three times Back takes 12 ms each. With 1 page, the second and third took 85 ms. The two extra pages cost 13 MB for articles and 88 MB for heavy web apps, and only in tabs that are awake | **Kept** |
 | No spare renderer process | Saves 14 MB. New tabs 24 ms slower, Back 40 ms slower | Removed |
 | `--renderer-process-limit=4` | Same cost as no spare renderer: it stops Chromium from keeping one | Removed |
 | `EnableDrDc` | No faster at anything | Removed |

@@ -2,7 +2,7 @@
 """FastChrome against stock Google Chrome and plain Chromium, on identical local pages.
 
     cargo build --release
-    python3 benchmarks/bench.py            # everything, about 15 minutes
+    python3 benchmarks/bench.py            # everything, about half an hour
     python3 benchmarks/bench.py --only speed
 
 How it stays fair:

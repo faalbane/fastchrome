@@ -38,10 +38,10 @@ from benchmarks.workload_server import APP_PAGE_HTML, QuietHTTPServer  # noqa: E
 
 # Firefox's welcome screen asks to accept terms, which a test must not do for anybody. Until then it
 # ignores keys and clicks, so those columns stay empty; LibreWolf is the same engine without it.
+# Plain Chromium shares FastChrome's Keychain entry, so macOS stops it to ask for a password.
 # Vivaldi and Zen do not open pages before their setup is finished, and Orion does not survive one.
 BROWSERS = {
     "FastChrome": "FastChrome.app",
-    "Chromium": "Chromium.app",
     "Safari": "Safari.app",
     "Chrome": "Google Chrome.app",
     "Edge": "Microsoft Edge.app",
