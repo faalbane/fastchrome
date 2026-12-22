@@ -69,20 +69,6 @@
    "--enable-low-end-device-mode"
   ]
  },
- "processes": {
-  "network in browser": [
-   "--enable-features=NetworkServiceInProcess2"
-  ],
-  "audio in browser": [
-   "--disable-features=AudioServiceOutOfProcess"
-  ],
-  "gpu in browser": [
-   "--in-process-gpu"
-  ],
-  "4 renderers": [
-   "--renderer-process-limit=4"
-  ]
- },
  "speedometer": {
   "plain chromium": [
    "chromium"
