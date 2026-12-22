@@ -1,0 +1,48 @@
+name: Compare browsers
+
+# Measures FastChrome against the other Mac browsers on GitHub's machines, so anyone can check or
+# repeat the numbers. Run it from the Actions tab, or push to a branch named compare/...
+on:
+  workflow_dispatch:
+  push:
+    branches: ["compare/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: macos-15
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [everyday, memory, speedometer]
+        machine: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the browsers
+        run: |
+          for app in ungoogled-chromium google-chrome microsoft-edge firefox brave-browser opera vivaldi orion helium-browser zen duckduckgo; do
+            brew install --cask --force "$app" > /dev/null 2>&1 || echo "::warning::$app did not install"
+          done
+          sudo xattr -dr com.apple.quarantine /Applications/*.app 2> /dev/null || true
+          for i in $(seq -w 0 40); do echo "127.0.0.1 app-$i.localhost"; done | sudo tee -a /etc/hosts > /dev/null
+          for app in /Applications/*.app; do echo "$(basename "$app") $(defaults read "$app/Contents/Info" CFBundleShortVersionString)"; done | tee versions.txt
+          sw_vers; sysctl -n machdep.cpu.brand_string hw.memsize
+      - run: cargo build --release --locked && /usr/bin/python3 packaging/build_app.py --engine /Applications/Chromium.app
+      - if: matrix.kind == 'speedometer'
+        run: git clone -q --depth 1 -b release/3.1 https://github.com/WebKit/Speedometer speedometer
+      - run: >
+          python3 benchmarks/everyday.py ${{ matrix.kind }}
+          --rounds ${{ matrix.kind == 'everyday' && 6 || 2 }}
+          ${{ matrix.kind == 'speedometer' && '--speedometer-dir speedometer' || '' }}
+          --screenshots shots --out result.json
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.kind }}-${{ matrix.machine }}
+          path: |
+            result.json
+            versions.txt
+            shots
