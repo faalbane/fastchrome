@@ -24,7 +24,7 @@ pub fn tree(root: u32) -> Tree {
             total.per_pid.push((pid, bytes));
         }
     }
-    total.per_pid.sort_by(|a, b| b.1.cmp(&a.1));
+    total.per_pid.sort_by_key(|p| std::cmp::Reverse(p.1));
     total
 }
 
