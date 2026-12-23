@@ -159,7 +159,9 @@ def main() -> None:
     args = ap.parse_args()
 
     target = TARGETS[args.arch]
-    run("cargo", "build", "--release", "--locked", "--target", target, cwd=ROOT)
+    # Rust puts source paths into its error messages. Leave the builder's home folder out of them.
+    no_home = {**os.environ, "CARGO_ENCODED_RUSTFLAGS": f"--remap-path-prefix={Path.home()}=~"}
+    run("cargo", "build", "--release", "--locked", "--target", target, cwd=ROOT, env=no_home)
 
     DIST.mkdir(exist_ok=True)
     app = DIST / "FastChrome.app"

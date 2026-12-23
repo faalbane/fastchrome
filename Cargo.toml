@@ -1,6 +1,6 @@
 [package]
 name = "fastchrome"
-version = "0.6.1"
+version = "0.6.2"
 edition = "2024"
 description = "Launcher, profile importer and memory probe for FastChrome"
 license = "MIT"
