@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # brew tap faalbane/fastchrome https://github.com/faalbane/fastchrome
-# brew install --cask fastchrome
+# brew install --cask faalbane/fastchrome/fastchrome
 cask "fastchrome" do
   version "0.6.1"
   sha256 "ca1cb15eb3e59d8349e74d7605324d37faa7613072a81b224b94dee2f5f5e7d8" # set by packaging/release.sh

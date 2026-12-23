@@ -20,7 +20,8 @@
      while it is running. Both open.
    - There is one Dock icon, and Activity Monitor shows no `FastChrome` helper next to it.
 6. **Publish.** `release.sh` prints the `gh release create` command.
-7. **Homebrew.** `brew update && brew install --cask fastchrome` from the tap in the README.
+7. **Homebrew.** In [homebrew-nextup](https://github.com/faalbane/homebrew-nextup) run `./bump.sh fastchrome`, commit and
+   push. Its CI installs the new version on a clean Mac.
 
 ## Product Hunt
 

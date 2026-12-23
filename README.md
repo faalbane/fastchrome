@@ -80,11 +80,7 @@ Every number is in [`benchmarks/results`](benchmarks/results) or the [engine not
 **Homebrew:**
 
 ```bash
-brew tap faalbane/fastchrome https://github.com/faalbane/fastchrome
-```
-
-```bash
-brew install --cask fastchrome
+brew install --cask faalbane/nextup/fastchrome
 ```
 
 **From source**, also on Intel Macs and Linux. You need [Rust](https://rustup.rs), and on Linux an installed `chromium`.
