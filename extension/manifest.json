@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqtq/IuiIXwLnR7UOCBCmVoRkH93+JcLw5wAfBAdMwTTcGRiBLnlHGHmW2rZmWg8gXJcKWO7+Xx5yzCPORHXrQ7grF9Xwkw2TsvMK3ARxEmDhRq2YouGlEZFSk96FzfWHNT18ll/i5cIG/lMqXpLdShl/lBcyXuDkx+NNd9HXs4/aE91WtVQwfjOQekGenxQqood8tddJHuVlPAKk1FIzceWRV1evApA+g1zzp1+qrIxNv8GoPSpmz0yZSjaIkCao3rSeCK+xvQVieaHCoHcNodB94j5uS1rlF37AfYECgE0cCGPuBh3WGe5N4jP9Iv3m1oMoEvAN2GMBS7cTqcJpYwIDAQAB",
   "name": "FastChrome Engine",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "Puts unused tabs to sleep without losing drafts or calls, and blocks third-party trackers.",
   "permissions": ["tabs", "alarms", "storage", "scripting", "declarativeNetRequest", "nativeMessaging"],
   "host_permissions": ["http://*/*", "https://*/*"],
