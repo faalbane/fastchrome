@@ -1,5 +1,6 @@
 const KEY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const KEY_SALT = "FastChrome-Pro-v1-2026-Tavern";
+const NEXTUP_SALT = "NextUp-Mac-v1-2026"; // the same for every NextUp Mac app
 
 let isPro = false;
 
@@ -13,8 +14,8 @@ function showToast(msg, ok = true) {
   showToast._t = setTimeout(() => { el.style.display = "none"; }, 2600);
 }
 
-async function computeKeyCheck(part1, part2) {
-  const data = new TextEncoder().encode(`${KEY_SALT}:${part1}:${part2}`);
+async function computeKeyCheck(...parts) {
+  const data = new TextEncoder().encode(parts.join(":"));
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
   let out = "";
   for (let i = 0; i < 4; i++) {
@@ -24,11 +25,13 @@ async function computeKeyCheck(part1, part2) {
 }
 
 async function isValidProKey(raw) {
-  const cleaned = String(raw || "").trim().toUpperCase();
-  const match = /^FCPRO-([A-Z2-9]{4})-([A-Z2-9]{4})-([A-Z2-9]{4})$/.exec(cleaned);
-  if (!match) return false;
-  const expected = await computeKeyCheck(match[1], match[2]);
-  return match[3] === expected;
+  // Notes and Mail turn hyphens into dashes.
+  const cleaned = String(raw || "").trim().toUpperCase().replace(/[\u2010-\u2015\u2212]/g, "-");
+  const own = /^FCPRO-([A-Z2-9]{4})-([A-Z2-9]{4})-([A-Z2-9]{4})$/.exec(cleaned);
+  if (own) return own[3] === (await computeKeyCheck(KEY_SALT, own[1], own[2]));
+  // NextUp All-Access and Team keys include FastChrome Pro. Keys for a single other app do not.
+  const all = /^NEXTUP-(ALL|TEAM)-([A-Z2-9]{4})-([A-Z2-9]{4})-([A-Z2-9]{4})$/.exec(cleaned);
+  return Boolean(all) && all[4] === (await computeKeyCheck(NEXTUP_SALT, all[1], all[2], all[3]));
 }
 
 function requirePro() {
@@ -370,7 +373,7 @@ document.getElementById("activateBtn").addEventListener("click", async () => {
     showToast("FastChrome Pro activated! Thank you for supporting FastChrome.");
     await refreshAll();
   } else {
-    showToast("Invalid license key format (expected FCPRO-XXXX-XXXX-XXXX)", false);
+    showToast("That key does not work. Check for a missing letter.", false);
   }
 });
 

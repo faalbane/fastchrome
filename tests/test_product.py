@@ -9,6 +9,7 @@ than how it is written. Skipped when Chromium or the built launcher is missing.
 from __future__ import annotations
 
 import fcntl
+import hashlib
 import http.server
 import json
 import os
@@ -482,6 +483,43 @@ class TestLauncher(unittest.TestCase):
         self.assertEqual(saved["roots"]["bookmark_bar"]["children"][0]["name"], "From Chrome")
         restored = lambda: [t["url"] or t.get("pendingUrl") for t in b.tabs()]  # noqa: E731
         wait_for(lambda: b.base + "/plain?keep-me" in restored(), f"the old tabs to come back, got {restored()}")
+
+
+@needs_browser
+class TestPro(unittest.TestCase):
+    @staticmethod
+    def key(prefix: str, salt: str, *parts: str) -> str:
+        """Made here, not written down, so this public file hands out no key that works."""
+        digest = hashlib.sha256(":".join((salt, *parts)).encode()).digest()
+        return "-".join((prefix, *parts, "".join("ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[b % 32] for b in digest[:4])))
+
+    def test_which_keys_turn_pro_on(self) -> None:
+        b = Product()
+        self.addCleanup(b.close)
+        page = b.attach(b.new_tab(ENGINE_URL + "pro.html"))
+        badge = "document.getElementById('proBadge').textContent"
+        # The badge says so before pro.js has run, so wait for the script as well.
+        b.until(page, f"document.readyState === 'complete' && {badge} === 'Free Preview'")
+
+        def activate(key: str) -> None:
+            b.js(page, f"document.getElementById('toast').textContent = ''; document.getElementById('licenseInput').value = "
+                       f"{json.dumps(key)}; document.getElementById('activateBtn').click()")
+            b.until(page, "document.getElementById('toast').textContent !== ''")
+
+        nextup = "NextUp-Mac-v1-2026"
+        activate(self.key("NEXTUP", nextup, "LENS", "ABCD", "2345"))
+        self.assertEqual(b.js(page, badge), "Free Preview", "a key for another single app must not work here")
+
+        # The way Notes pastes it back: lower case, with dashes for hyphens.
+        activate(self.key("NEXTUP", nextup, "ALL", "ABCD", "2345").lower().replace("-", "\u2013"))
+        b.until(page, f"{badge} === 'Pro Active'")
+
+        for other in (self.key("NEXTUP", nextup, "TEAM", "ABCD", "2345"),
+                      self.key("FCPRO", "FastChrome-Pro-v1-2026-Tavern", "ABCD", "2345")):
+            b.js(page, "chrome.storage.local.remove('proLicense').then(refreshAll)")
+            b.until(page, f"{badge} === 'Free Preview'")
+            activate(other)
+            b.until(page, f"{badge} === 'Pro Active'")
 
 
 @needs_browser
