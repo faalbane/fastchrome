@@ -501,11 +501,8 @@ fn pin_engine_once(dir: &Path) -> Result<()> {
         None if prefs_path.exists() => return Ok(()),
         None => json!({}),
     };
-    let mut pinned = prefs
-        .pointer("/extensions/pinned_extensions")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
+    let mut pinned =
+        prefs.pointer("/extensions/pinned_extensions").and_then(Value::as_array).cloned().unwrap_or_default();
     if !pinned.iter().any(|v| v.as_str() == Some(host::ENGINE_ID)) {
         pinned.insert(0, json!(host::ENGINE_ID));
     }
