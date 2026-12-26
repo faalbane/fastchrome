@@ -157,3 +157,65 @@ Found a bug? [Open an issue](https://github.com/faalbane/fastchrome/issues/new/c
 FastChrome is free. If it is useful to you, you can [buy me a coffee](https://buymeacoffee.com/faalbane).
 
 [MIT License](LICENSE). FastChrome is an independent project built on Chromium. It is not affiliated with or endorsed by Google.
+
+---
+
+## Agent Onboarding & Contributor Reference
+
+> **Agent Quick Start:** Read this `README.md` before editing code. See `AGENTS.md` and `CLAUDE.md` for universal contributor norms.
+
+### Overview & Live Status
+- **Repository:** `faalbane/fastchrome` (Public, default branch `main`)
+- **Primary Stack:** Rust, Homebrew Tap, Shell scripts
+- **Live URLs / Domains:** Use only endpoints explicitly documented in this repository or its workflows (none fabricated).
+
+### Repository Map
+| Path | Role |
+|---|---|
+| `Cargo.lock` | Repository directory or file |
+| `Cargo.toml` | Rust workspace/crate manifest |
+| `Casks` | Homebrew Cask definitions |
+| `LICENSE` | Repository directory or file |
+| `README.md` | Primary repository overview and agent onboarding |
+| `SECURITY.md` | Documentation file |
+| `assets` | Repository directory or file |
+| `benchmarks` | Repository directory or file |
+| `docs` | Project documentation and design notes |
+| `extension` | Repository directory or file |
+| `install.sh` | Shell script |
+| `packaging` | Release packaging and smoke-check scripts |
+| `rustfmt.toml` | Repository directory or file |
+| `site` | Static landing or documentation site |
+| `src` | Primary application source code |
+| `tests` | Automated test suite |
+| `theme` | Repository directory or file |
+
+### Local Setup & Verification
+```bash
+cargo check
+cargo test
+packaging/release.sh --dry-run
+```
+
+### Environment & Secrets (Names Only)
+Never commit, print, echo, or paste real secret values.
+
+**GitHub Actions Secret Names:**
+- None currently configured in GitHub Actions secrets (`gh secret list` returned none).
+
+**Detected Environment Variable Names:**
+- None detected in top-level manifests or `.env.example`.
+
+### CI/CD, Deployment & Rollback
+- `ci.yml` (CI): triggers on push, pull_request.
+- `compare.yml` (Compare browsers): triggers on push, workflow_dispatch.
+- `engine-update.yml` (Engine update check): triggers on workflow_dispatch, schedule.
+- `lab.yml` (Lab): triggers on push, workflow_dispatch.
+- `pages.yml` (Deploy FastChrome Landing Site (GitHub Pages)): triggers on push, workflow_dispatch.
+- **Rollback:** Never force-push `main`. Roll back by reverting the offending commit on `main` (`git revert --no-edit <sha> && git push origin main`).
+
+### Persistent State Guardrails & Contributor Rules
+- Never commit `.env` files, API keys, credentials, or production user data.
+- Keep persistent state outside deploy/build output directories when deploying to hosts or VMs.
+- Run local verification checks before pushing, and update this `README.md` whenever architecture, commands, workflows, or env/secret names change.
+- Keep documentation and user-facing text free of em dashes and en dashes.
