@@ -41,9 +41,9 @@ function decodeKey(text) {
   return new Uint8Array(bytes);
 }
 
-async function isSigned(plan, body) {
+async function isSigned(plan, body, base64 = LICENSE_PUBLIC_KEY) {
   const [id, signature] = [decodeKey(body.slice(0, 16)), decodeKey(body.slice(16))];
-  const publicKey = Uint8Array.from(atob(LICENSE_PUBLIC_KEY), (c) => c.charCodeAt(0));
+  const publicKey = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
   const imported = await crypto.subtle.importKey("raw", publicKey, "Ed25519", false, ["verify"]);
   const message = new Uint8Array([...new TextEncoder().encode(`NextUp license 2:${plan}:`), ...id]);
   return crypto.subtle.verify("Ed25519", imported, signature, message);

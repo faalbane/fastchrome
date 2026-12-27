@@ -514,12 +514,35 @@ class TestPro(unittest.TestCase):
         activate(self.key("NEXTUP", nextup, "ALL", "ABCD", "2345").lower().replace("-", "\u2013"))
         b.until(page, f"{badge} === 'Pro Active'")
 
-        for other in (self.key("NEXTUP", nextup, "TEAM", "ABCD", "2345"),
-                      self.key("FCPRO", "FastChrome-Pro-v1-2026-Tavern", "ABCD", "2345")):
+        def forget() -> None:
             b.js(page, "chrome.storage.local.remove('proLicense').then(refreshAll)")
             b.until(page, f"{badge} === 'Free Preview'")
-            activate(other)
-            b.until(page, f"{badge} === 'Pro Active'")
+
+        forget()
+        activate(self.key("NEXTUP", nextup, "TEAM", "ABCD", "2345"))
+        b.until(page, f"{badge} === 'Pro Active'")
+
+        # Anyone could make FastChrome's first keys. They no longer turn Pro on, but whoever has one keeps Pro.
+        forget()
+        first = self.key("FCPRO", "FastChrome-Pro-v1-2026-Tavern", "ABCD", "2345")
+        activate(first)
+        self.assertIn("keys have changed", b.js(page, "document.getElementById('toast').textContent"))
+        self.assertEqual(b.js(page, badge), "Free Preview")
+        b.js(page, f"chrome.storage.local.set({{proLicense: {json.dumps(first)}}}).then(refreshAll)")
+        b.until(page, f"{badge} === 'Pro Active'")
+
+    def test_the_engine_checks_signatures(self) -> None:
+        """A key signed with a throwaway key, checked with its public half: it does not open FastChrome."""
+        b = Product()
+        self.addCleanup(b.close)
+        page = b.attach(b.new_tab(ENGINE_URL + "pro.html"))
+        b.until(page, "document.readyState === 'complete' && typeof isSigned === 'function'")
+        public = "boowiprE0eXhVxbJ1scmzdpd9O3+TE7ZPJxsqq3rQ8Q="
+        body = ("US8TXN7UL59G62ZEYHLQ3F52DWL5F9VLKARNLEHMWP4U3SRDAR5WAHMT29ALVR8SHPEPZD"
+                "87WV326GMZDUFVW7B6W9VB6MNALUUU4AWV3ZAN7VZTWCUY4CS")
+        for text, wanted in ((body, True), ("B" + body[1:] if body[0] != "B" else "C" + body[1:], False)):
+            self.assertEqual(b.js(page, f"isSigned('FAST', {json.dumps(text)}, {json.dumps(public)})"), wanted)
+        self.assertFalse(b.js(page, f"isSigned('ALL', {json.dumps(body)}, {json.dumps(public)})"), "sold as something else")
 
 
 @needs_browser
