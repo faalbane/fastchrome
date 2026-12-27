@@ -67,6 +67,7 @@
       border-radius: 12px; padding: 16px 20px; margin: 18px auto; max-width: 440px;
       color: #34d399; user-select: all;
     }
+    [hidden] { display: none !important; }
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 8px;
       padding: 13px 22px; border-radius: 12px; font-weight: 700; font-size: 15px;
@@ -115,20 +116,21 @@
       <p class="sub">Core FastChrome is free and MIT open source forever. FastChrome Pro adds tab workspaces, encrypted cross-Mac backups, kernel RAM breakdown, and per-site sleep rules for a single $19 payment.</p>
     </section>
 
-    <!-- Shown automatically after Stripe Checkout redirect (?unlocked=1) -->
+    <!-- Shown automatically after Stripe Checkout redirect (session_id in the address) -->
     <section class="card unlock-box" id="unlockBox">
-      <div class="pill green">Payment Confirmed · Lifetime License Unlocked</div>
+      <div class="pill" id="unlockPill">Thank you for your order</div>
       <h2 style="margin:0 0 6px;font-size:24px;">Your FastChrome Pro License Key</h2>
-      <p style="margin:0;color:var(--muted);font-size:14.5px;">Save this key somewhere safe. It works offline on all of your Macs with no subscription.</p>
-      <div class="key-display" id="keyDisplay">Generating...</div>
+      <p style="margin:0;color:var(--muted);font-size:14.5px;">It works offline on all of your Macs with no subscription. Save it, or bookmark this page: it always shows your key.</p>
+      <div class="key-display" id="keyDisplay" role="status" style="overflow-wrap:anywhere;white-space:pre-wrap;font-size:15px;letter-spacing:0"></div>
       <div class="btn-row">
-        <button class="btn btn-fire" id="copyKeyBtn">Copy License Key</button>
+        <button class="btn btn-fire" id="copyKeyBtn" hidden>Copy License Key</button>
+        <button class="btn btn-fire" id="retryBtn" hidden>Try again</button>
         <a class="btn" href="https://github.com/faalbane/fastchrome/releases/latest/download/FastChrome-arm64.dmg">Download FastChrome for Mac</a>
       </div>
       <ol class="steps">
-        <li>Open <strong>FastChrome</strong> on your Mac and click the flaming FastChrome icon in the top-right toolbar.</li>
+        <li>Open <strong>FastChrome</strong> 0.6.3 or newer on your Mac and click the flaming FastChrome icon in the top-right toolbar.</li>
         <li>Click <strong>Workspaces &amp; Pro</strong> to open the Pro Dashboard.</li>
-        <li>Paste your <code>FCPRO-...</code> key at the top and click <strong>Activate Key</strong>.</li>
+        <li>Paste your <code>NEXTUP-...</code> key at the top and click <strong>Activate Key</strong>.</li>
       </ol>
     </section>
 
@@ -160,6 +162,16 @@
         <a class="btn btn-fire" id="stripeCheckoutBtn" href="https://buy.stripe.com/cNi9AU0aMcVBe3lgsi4Rq0O" target="_blank" rel="noopener">Get FastChrome Pro ($19 one-time)</a>
         <a class="btn" href="https://github.com/faalbane/fastchrome/releases/latest/download/FastChrome-arm64.dmg">Download Free Version</a>
       </div>
+      <form id="findForm" style="margin:28px auto 0;max-width:560px;">
+        <label for="findInput" style="font-weight:700;">Already paid?</label>
+        <p id="findNote" role="status" style="margin:6px 0 12px;color:var(--muted);font-size:14px;">
+          Paste the address of the page you saw after paying. This works for FastChrome Pro, NextUp All-Access and Team. No address? Write to frank@nextuptechnologies.co with your Stripe receipt.
+        </p>
+        <div class="btn-row">
+          <input id="findInput" type="text" autocomplete="off" spellcheck="false" placeholder="https://...session_id=cs_live_..." style="flex:1 1 260px;min-width:0;padding:12px 14px;border-radius:12px;border:1px solid var(--muted);background:transparent;color:inherit;font:inherit;" />
+          <button class="btn" type="submit">Show My Key</button>
+        </div>
+      </form>
     </section>
 
     <footer>
@@ -168,56 +180,82 @@
   </div>
 
   <script>
-    const KEY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    const KEY_SALT = "FastChrome-Pro-v1-2026-Tavern";
+    const KEY_SERVER = "https://fastchrome-keys-wajgzkhhcq-uc.a.run.app";
+    const HELP = "Write to frank@nextuptechnologies.co and we'll sort it out.";
+    const MESSAGES = {
+      not_paid: "Stripe hasn't confirmed this payment yet. Wait a minute, then try again.",
+      unknown_order: `Stripe doesn't know this order. ${HELP}`,
+      other_product: `This order is for a different product. ${HELP}`,
+    };
+    const $ = (id) => document.getElementById(id);
+    // Stripe sends buyers back with the number of their checkout.
+    const session = new URLSearchParams(location.search).get("session_id") || "";
+    const NAME = `fcpro_signed_${session}`;
+    // Some browsers forbid keeping anything. The server gives the same key again, so that is fine.
+    const saved = () => { try { return localStorage.getItem(NAME); } catch { return null; } };
+    const save = (key) => { try { localStorage.setItem(NAME, key); } catch { /* see above */ } };
+    const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
-    async function sha256Bytes(str) {
-      return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str)));
+    function showKey(key) {
+      $("heroPill").className = $("unlockPill").className = "pill green";
+      $("heroPill").textContent = "FastChrome Pro Unlocked";
+      $("unlockPill").textContent = "Payment Confirmed · Lifetime License Unlocked";
+      $("keyDisplay").textContent = key;
+      $("copyKeyBtn").hidden = false;
+      $("retryBtn").hidden = true;
     }
 
-    function encodeChars(bytes, offset, count) {
-      let out = "";
-      for (let i = 0; i < count; i++) {
-        out += KEY_ALPHABET[bytes[(offset + i) % bytes.length] % KEY_ALPHABET.length];
-      }
-      return out;
-    }
-
-    async function generateValidKey(seed) {
-      const seedBytes = await sha256Bytes("seed:" + seed);
-      const p1 = encodeChars(seedBytes, 0, 4);
-      const p2 = encodeChars(seedBytes, 4, 4);
-      const checkBytes = await sha256Bytes(`${KEY_SALT}:${p1}:${p2}`);
-      const p3 = encodeChars(checkBytes, 0, 4);
-      return `FCPRO-${p1}-${p2}-${p3}`;
-    }
-
-    (async () => {
-      const params = new URLSearchParams(location.search);
-      // Stripe sends buyers back with the number of their checkout. Without one there is no key to show.
-      const sessionId = params.get("session_id") || "";
-      if (params.get("unlocked") === "1" && /^cs_live_\w{20,}$/.test(sessionId)) {
-        const box = document.getElementById("unlockBox");
-        box.style.display = "block";
-        document.getElementById("buyBox").style.display = "none";
-        document.getElementById("heroPill").className = "pill green";
-        document.getElementById("heroPill").textContent = "FastChrome Pro Unlocked";
-
-        const storageKey = `fcpro_key_${sessionId}`;
-        let key = localStorage.getItem(storageKey);
-        if (!key) {
-          key = await generateValidKey(sessionId);
-          localStorage.setItem(storageKey, key);
-        }
-        document.getElementById("keyDisplay").textContent = key;
-        document.getElementById("copyKeyBtn").addEventListener("click", async () => {
-          await navigator.clipboard.writeText(key);
-          const btn = document.getElementById("copyKeyBtn");
-          btn.textContent = "Copied!";
-          setTimeout(() => { btn.textContent = "Copy License Key"; }, 2000);
+    async function ask() {
+      try {
+        const reply = await fetch(KEY_SERVER, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ session }),
         });
+        return await reply.json();
+      } catch {
+        return { error: "try_again" }; // offline, or the server is away
       }
-    })();
+    }
+
+    async function fetchKey() {
+      $("retryBtn").hidden = true;
+      $("keyDisplay").textContent = "Checking your payment...";
+      let answer = await ask();
+      for (const seconds of [2, 5]) {
+        if (!["try_again", "not_paid"].includes(answer.error)) break;
+        await wait(seconds * 1000);
+        answer = await ask();
+      }
+      if (answer.keys) {
+        const keys = answer.keys.join("\n\n"); // a Team has one for each person
+        showKey(keys);
+        return save(keys);
+      }
+      $("keyDisplay").textContent = MESSAGES[answer.error] || `We can't reach the key server right now. Your payment is safe. Try again in a minute. ${HELP}`;
+      $("retryBtn").hidden = false;
+    }
+
+    if (/^cs_live_\w{20,}$/.test(session)) {
+      $("unlockBox").style.display = "block";
+      $("buyBox").style.display = "none";
+      $("retryBtn").addEventListener("click", fetchKey);
+      $("copyKeyBtn").addEventListener("click", async () => {
+        await navigator.clipboard.writeText($("keyDisplay").textContent);
+        $("copyKeyBtn").textContent = "Copied!";
+        setTimeout(() => { $("copyKeyBtn").textContent = "Copy License Key"; }, 2000);
+      });
+      const key = saved();
+      if (key) showKey(key);
+      else fetchKey();
+    }
+
+    $("findForm").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const order = /cs_live_[A-Za-z0-9]{20,}/.exec($("findInput").value);
+      if (order) location.search = `?session_id=${order[0]}`;
+      else $("findNote").textContent = `There is no order number in that. ${HELP}`;
+    });
   </script>
 </body>
 </html>

@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import vm from "node:vm";
 import { encode, loadPrivateKey, makeKey, publicHalf } from "./keys.mjs";
-import { app, keysFor } from "./server.mjs";
+import { app, keysFor, limiter } from "./server.mjs";
 
 const der = () => generateKeyPairSync("ed25519").privateKey.export({ format: "der", type: "pkcs8" }).toString("base64");
 const signingKey = loadPrivateKey(der());
@@ -26,7 +26,7 @@ const stripe = (body, status = 200) => async (url, options) => {
   assert.equal(options.headers.authorization, "Bearer secret");
   return new Response(JSON.stringify(body), { status });
 };
-const ask = (body, status, session = ORDER) => keysFor(session, { stripeKey: "secret", signingKey, fetch: stripe(body, status) });
+const ask = (body, status, session = ORDER) => keysFor(session, { stripeKey: "secret", signingKey, fetch: stripe(body, status), pause: 0 });
 
 test("a paid order gets one key, always the same, that FastChrome accepts", async () => {
   const [status, { plan, keys }] = await ask(order());
@@ -34,6 +34,48 @@ test("a paid order gets one key, always the same, that FastChrome accepts", asyn
   assert.equal(await keyKind(keys[0]), "signed");
   assert.deepEqual((await ask(order()))[1].keys, keys);
   assert.equal((await ask(order({ payment_status: "no_payment_required" })))[0], 200);
+});
+
+test("All-Access and Team orders get keys that open FastChrome", async () => {
+  for (const [payment_link, plan, seats] of [["plink_1UptnZJkk5ziIAS5Tv7mL99Z", "ALL", 1], ["plink_1UptncJkk5ziIAS53Rvf7f7U", "TEAM", 10]]) {
+    const [status, answer] = await ask(order({ payment_link }));
+    assert.deepEqual([status, answer.plan, new Set(answer.keys).size], [200, plan, seats]);
+    for (const key of answer.keys) assert.equal(await keyKind(key), "signed");
+  }
+});
+
+test("Stripe having a bad moment is asked once more", async () => {
+  const flaky = (...answers) => async (...args) => {
+    const next = answers.shift();
+    if (!next) throw new TypeError("no connection");
+    return stripe(...next)(...args);
+  };
+  const settings = (fetch) => ({ stripeKey: "secret", signingKey, fetch, pause: 0 });
+  assert.equal((await keysFor(ORDER, settings(flaky([{}, 429], [order()]))))[0], 200);
+  assert.equal((await keysFor(ORDER, settings(flaky(null, [order()]))))[0], 200);
+  assert.equal((await keysFor(ORDER, settings(flaky([{}, 500], [{}, 500], [order()]))))[0], 503);
+});
+
+test("a crowd waits its turn at Stripe, and everyone is served", async () => {
+  let now = 0, most = 0;
+  const slow = async (...args) => {
+    most = Math.max(most, now += 1);
+    await new Promise((r) => setTimeout(r, 2));
+    now -= 1;
+    return stripe(order())(...args);
+  };
+  const all = await Promise.all(Array.from({ length: 80 }, () => keysFor(ORDER, { stripeKey: "secret", signingKey, fetch: slow })));
+  assert.ok(all.every(([status]) => status === 200));
+  assert.equal(most, 4);
+});
+
+test("one caller cannot take the server for themselves", () => {
+  let time = 60_000;
+  const allowed = limiter(3, () => time);
+  assert.deepEqual([1, 2, 3, 4].map(() => allowed("a")), [true, true, true, false]);
+  assert.equal(allowed("b"), true);
+  time += 60_000;
+  assert.equal(allowed("a"), true);
 });
 
 test("no payment, no key", async () => {
@@ -44,7 +86,7 @@ test("no payment, no key", async () => {
     [order({ livemode: false }), 200, 404],
     [order({ id: "cs_live_someoneElsesOrder12345" }), 200, 404],
     [order({ payment_link: null }), 200, 404],
-    [order({ payment_link: "plink_1UptnZJkk5ziIAS5Tv7mL99Z" }), 200, 404],
+    [order({ payment_link: "plink_1UpthaJkk5ziIAS5Y4ZPfPDJ" }), 200, 404],
     [order({ payment_link: "constructor" }), 200, 404],
     [{ error: {} }, 404, 404],
     [{ error: {} }, 401, 503],
@@ -104,6 +146,9 @@ test("over the network", async (t) => {
   assert.equal((await call({ method: "POST", body: "not json" })).status, 400);
   assert.equal((await call({ method: "POST", body: "null" })).status, 400);
   assert.equal((await call({ method: "POST", body: "x".repeat(5000) })).status, 413);
+  const from = (i) => call({ method: "POST", headers: { "x-forwarded-for": `10.0.0.${i}, 203.0.113.7` }, body: "null" });
+  const many = await Promise.all(Array.from({ length: 21 }, (_, i) => from(i)));
+  assert.equal(many.filter((r) => r.status === 429).length, 1, "claiming other addresses does not help");
 });
 
 test("the app has the public half of the real key", () => {

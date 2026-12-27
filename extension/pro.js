@@ -13,7 +13,7 @@ function showToast(msg, ok = true) {
   el.style.color = ok ? "#052e16" : "#fff";
   el.style.display = "block";
   clearTimeout(showToast._t);
-  showToast._t = setTimeout(() => { el.style.display = "none"; }, 2600);
+  showToast._t = setTimeout(() => { el.style.display = "none"; }, Math.max(2600, msg.length * 70));
 }
 
 async function computeKeyCheck(...parts) {
@@ -65,7 +65,7 @@ async function keyKind(raw) {
   return null;
 }
 
-/** Whoever activated an old key before the update keeps Pro. */
+/** Only "signed" keys can be activated. Whoever activated another one before 0.6.3 keeps Pro. */
 async function isValidProKey(raw) {
   return Boolean(await keyKind(raw));
 }
@@ -405,8 +405,8 @@ async function refreshAll() {
 document.getElementById("activateBtn").addEventListener("click", async () => {
   const raw = document.getElementById("licenseInput").value.replace(/\s+/g, "").toUpperCase();
   const kind = await keyKind(raw);
-  if (kind === "old") {
-    showToast("FastChrome keys have changed. Open the page you saw after paying for your new one, or write to frank@nextuptechnologies.co. It's free.", false);
+  if (kind && kind !== "signed") {
+    showToast("Our keys have changed. Your new one is free: open faalbane.github.io/fastchrome/pro.html and look for \"Already paid?\"", false);
   } else if (kind) {
     await chrome.storage.local.set({ proLicense: raw });
     showToast("FastChrome Pro activated! Thank you for supporting FastChrome.");

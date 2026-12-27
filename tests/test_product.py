@@ -487,6 +487,11 @@ class TestLauncher(unittest.TestCase):
 
 @needs_browser
 class TestPro(unittest.TestCase):
+    # A key for this test only, and the public half of the throwaway key that signed it.
+    PUBLIC = "boowiprE0eXhVxbJ1scmzdpd9O3+TE7ZPJxsqq3rQ8Q="
+    SIGNED = ("US8TXN7UL59G62ZEYHLQ3F52DWL5F9VLKARNLEHMWP4U3SRDAR5WAHMT29ALVR8SHPEPZD"
+              "87WV326GMZDUFVW7B6W9VB6MNALUUU4AWV3ZAN7VZTWCUY4CS")
+
     @staticmethod
     def key(prefix: str, salt: str, *parts: str) -> str:
         """Made here, not written down, so this public file hands out no key that works."""
@@ -510,25 +515,24 @@ class TestPro(unittest.TestCase):
         activate(self.key("NEXTUP", nextup, "LENS", "ABCD", "2345"))
         self.assertEqual(b.js(page, badge), "Free Preview", "a key for another single app must not work here")
 
-        # The way Notes pastes it back: lower case, with dashes for hyphens.
-        activate(self.key("NEXTUP", nextup, "ALL", "ABCD", "2345").lower().replace("-", "\u2013"))
-        b.until(page, f"{badge} === 'Pro Active'")
-
-        def forget() -> None:
+        # Anyone could make the first keys. They no longer turn Pro on, but whoever has one in use keeps Pro.
+        for first in (self.key("NEXTUP", nextup, "ALL", "ABCD", "2345"), self.key("NEXTUP", nextup, "TEAM", "ABCD", "2345"),
+                      self.key("FCPRO", "FastChrome-Pro-v1-2026-Tavern", "ABCD", "2345")):
+            activate(first)
+            self.assertIn("Already paid?", b.js(page, "document.getElementById('toast').textContent"))
+            self.assertEqual(b.js(page, badge), "Free Preview")
+            b.js(page, f"chrome.storage.local.set({{proLicense: {json.dumps(first)}}}).then(refreshAll)")
+            b.until(page, f"{badge} === 'Pro Active'")
             b.js(page, "chrome.storage.local.remove('proLicense').then(refreshAll)")
             b.until(page, f"{badge} === 'Free Preview'")
 
-        forget()
-        activate(self.key("NEXTUP", nextup, "TEAM", "ABCD", "2345"))
-        b.until(page, f"{badge} === 'Pro Active'")
-
-        # Anyone could make FastChrome's first keys. They no longer turn Pro on, but whoever has one keeps Pro.
-        forget()
-        first = self.key("FCPRO", "FastChrome-Pro-v1-2026-Tavern", "ABCD", "2345")
-        activate(first)
-        self.assertIn("keys have changed", b.js(page, "document.getElementById('toast').textContent"))
-        self.assertEqual(b.js(page, badge), "Free Preview")
-        b.js(page, f"chrome.storage.local.set({{proLicense: {json.dumps(first)}}}).then(refreshAll)")
+        # A signed key, checked with the other half of a throwaway key. Pasted the way Notes does it:
+        # lower case, with dashes for hyphens.
+        signed = f"NEXTUP-FAST-{self.SIGNED}".lower().replace("-", "\u2013")
+        activate(signed)
+        self.assertEqual(b.js(page, badge), "Free Preview", "not signed by our server")
+        b.js(page, f"(() => {{ const real = isSigned; isSigned = (plan, body) => real(plan, body, {json.dumps(self.PUBLIC)}); }})()")
+        activate(signed)
         b.until(page, f"{badge} === 'Pro Active'")
 
     def test_the_engine_checks_signatures(self) -> None:
@@ -537,9 +541,7 @@ class TestPro(unittest.TestCase):
         self.addCleanup(b.close)
         page = b.attach(b.new_tab(ENGINE_URL + "pro.html"))
         b.until(page, "document.readyState === 'complete' && typeof isSigned === 'function'")
-        public = "boowiprE0eXhVxbJ1scmzdpd9O3+TE7ZPJxsqq3rQ8Q="
-        body = ("US8TXN7UL59G62ZEYHLQ3F52DWL5F9VLKARNLEHMWP4U3SRDAR5WAHMT29ALVR8SHPEPZD"
-                "87WV326GMZDUFVW7B6W9VB6MNALUUU4AWV3ZAN7VZTWCUY4CS")
+        body, public = self.SIGNED, self.PUBLIC
         for text, wanted in ((body, True), ("B" + body[1:] if body[0] != "B" else "C" + body[1:], False)):
             self.assertEqual(b.js(page, f"isSigned('FAST', {json.dumps(text)}, {json.dumps(public)})"), wanted)
         self.assertFalse(b.js(page, f"isSigned('ALL', {json.dumps(body)}, {json.dumps(public)})"), "sold as something else")
