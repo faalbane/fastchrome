@@ -184,9 +184,7 @@
     }
 
     async function generateValidKey(seed) {
-      const seedBytes = seed
-        ? await sha256Bytes("seed:" + seed)
-        : crypto.getRandomValues(new Uint8Array(16));
+      const seedBytes = await sha256Bytes("seed:" + seed);
       const p1 = encodeChars(seedBytes, 0, 4);
       const p2 = encodeChars(seedBytes, 4, 4);
       const checkBytes = await sha256Bytes(`${KEY_SALT}:${p1}:${p2}`);
@@ -196,15 +194,16 @@
 
     (async () => {
       const params = new URLSearchParams(location.search);
-      if (params.get("unlocked") === "1") {
+      // Stripe sends buyers back with the number of their checkout. Without one there is no key to show.
+      const sessionId = params.get("session_id") || "";
+      if (params.get("unlocked") === "1" && /^cs_live_\w{20,}$/.test(sessionId)) {
         const box = document.getElementById("unlockBox");
         box.style.display = "block";
         document.getElementById("buyBox").style.display = "none";
         document.getElementById("heroPill").className = "pill green";
         document.getElementById("heroPill").textContent = "FastChrome Pro Unlocked";
 
-        const sessionId = params.get("session_id") || "";
-        const storageKey = sessionId ? `fcpro_key_${sessionId}` : "fcpro_key_latest";
+        const storageKey = `fcpro_key_${sessionId}`;
         let key = localStorage.getItem(storageKey);
         if (!key) {
           key = await generateValidKey(sessionId);
