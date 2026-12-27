@@ -2,7 +2,7 @@ const KEY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const KEY_SALT = "FastChrome-Pro-v1-2026-Tavern";
 const NEXTUP_SALT = "NextUp-Mac-v1-2026"; // the same for every NextUp Mac app
 // Checks keys that server/keys signs after a payment. Only the server has the other half.
-const LICENSE_PUBLIC_KEY = "";
+const LICENSE_PUBLIC_KEY = "9opbsTwvLVCX9nzgNAYkBgFBQVXsMyge0z0gfM/QrVw=";
 
 let isPro = false;
 

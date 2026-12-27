@@ -9,7 +9,7 @@ import { app, keysFor } from "./server.mjs";
 
 const der = () => generateKeyPairSync("ed25519").privateKey.export({ format: "der", type: "pkcs8" }).toString("base64");
 const signingKey = loadPrivateKey(der());
-const LINK = "https://buy.stripe.com/cNi9AU0aMcVBe3lgsi4Rq0O";
+const LINK = "plink_1UpVZrJkk5ziIAS5KZOPsI7X";
 const ORDER = "cs_live_a1B2c3D4e5F6g7H8i9J0k1L2";
 
 const source = readFileSync(new URL("../../extension/pro.js", import.meta.url), "utf8");
@@ -19,9 +19,10 @@ const checkCode = (publicKey) => vm.runInContext(
   vm.createContext({ crypto, TextEncoder, atob, Uint8Array }));
 const keyKind = checkCode(publicHalf(signingKey));
 
-const order = (more = {}) => ({ id: ORDER, livemode: true, status: "complete", payment_status: "paid", payment_link: { url: LINK }, ...more });
+const order = (more = {}) => ({ id: ORDER, livemode: true, status: "complete", payment_status: "paid", payment_link: LINK, ...more });
 const stripe = (body, status = 200) => async (url, options) => {
-  assert.match(url, /^https:\/\/api\.stripe\.com\/v1\/checkout\/sessions\/cs_live_[A-Za-z0-9]+\?expand\[\]=payment_link$/);
+  // The key may read orders and nothing else: asked for more, such as ?expand[]=payment_link, Stripe refuses everything.
+  assert.match(url, /^https:\/\/api\.stripe\.com\/v1\/checkout\/sessions\/cs_live_[A-Za-z0-9]+$/);
   assert.equal(options.headers.authorization, "Bearer secret");
   return new Response(JSON.stringify(body), { status });
 };
@@ -43,8 +44,8 @@ test("no payment, no key", async () => {
     [order({ livemode: false }), 200, 404],
     [order({ id: "cs_live_someoneElsesOrder12345" }), 200, 404],
     [order({ payment_link: null }), 200, 404],
-    [order({ payment_link: { url: "https://buy.stripe.com/other" } }), 200, 404],
-    [order({ payment_link: { url: "constructor" } }), 200, 404],
+    [order({ payment_link: "plink_1UptnZJkk5ziIAS5Tv7mL99Z" }), 200, 404],
+    [order({ payment_link: "constructor" }), 200, 404],
     [{ error: {} }, 404, 404],
     [{ error: {} }, 401, 503],
     [{ error: {} }, 500, 503],

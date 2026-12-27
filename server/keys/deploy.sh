@@ -23,7 +23,7 @@ account="$(g projects describe "$project" --format='value(projectNumber)')-compu
 g secrets add-iam-policy-binding "$secret" --member="serviceAccount:$account" --role=roles/secretmanager.secretAccessor >/dev/null
 
 g run deploy "$name" --source . --region "$region" --allow-unauthenticated \
-  --max-instances 2 --memory 256Mi --timeout 30 --service-account "$account" \
+  --max-instances 10 --memory 256Mi --timeout 30 --service-account "$account" \
   --set-secrets "STRIPE_API_KEY=NEXTUP_STRIPE_API_KEY:latest,LICENSE_SIGNING_KEY=$secret:latest"
 
 url="$(g run services describe "$name" --region "$region" --format='value(status.url)')"

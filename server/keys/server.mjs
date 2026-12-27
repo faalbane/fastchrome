@@ -5,9 +5,9 @@ import { createServer } from "node:http";
 import { pathToFileURL } from "node:url";
 import { loadPrivateKey, makeKey } from "./keys.mjs";
 
-/** What each Stripe payment link sells. */
+/** What each Stripe payment link sells. An order names its link by this number, not by its address. */
 const LINKS = {
-  "https://buy.stripe.com/cNi9AU0aMcVBe3lgsi4Rq0O": { plan: "FAST", seats: 1 },
+  plink_1UpVZrJkk5ziIAS5KZOPsI7X: { plan: "FAST", seats: 1 }, // buy.stripe.com/cNi9AU0aMcVBe3lgsi4Rq0O
 };
 const PAGES = ["https://faalbane.github.io"];
 const SESSION = /^cs_live_[A-Za-z0-9]{20,200}$/;
@@ -17,7 +17,7 @@ export async function keysFor(session, { stripeKey, signingKey, fetch = globalTh
   if (typeof session !== "string" || !SESSION.test(session)) return [400, { error: "not_an_order" }];
   let reply;
   try {
-    reply = await fetch(`https://api.stripe.com/v1/checkout/sessions/${session}?expand[]=payment_link`, {
+    reply = await fetch(`https://api.stripe.com/v1/checkout/sessions/${session}`, {
       headers: { authorization: `Bearer ${stripeKey}` },
       signal: AbortSignal.timeout(10_000),
     });
@@ -32,9 +32,9 @@ export async function keysFor(session, { stripeKey, signingKey, fetch = globalTh
   const order = await reply.json();
   if (order.id !== session || order.livemode !== true) return [404, { error: "unknown_order" }];
   if (order.status !== "complete" || !PAID.includes(order.payment_status)) return [402, { error: "not_paid" }];
-  const url = order.payment_link?.url;
-  if (!Object.hasOwn(LINKS, url ?? "")) return [404, { error: "other_product" }];
-  const { plan, seats } = LINKS[url];
+  const link = order.payment_link ?? "";
+  if (!Object.hasOwn(LINKS, link)) return [404, { error: "other_product" }];
+  const { plan, seats } = LINKS[link];
   return [200, { plan, keys: Array.from({ length: seats }, (_, seat) => makeKey(signingKey, plan, session, seat)) }];
 }
 
