@@ -1,6 +1,8 @@
 const KEY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const KEY_SALT = "FastChrome-Pro-v1-2026-Tavern";
 const NEXTUP_SALT = "NextUp-Mac-v1-2026"; // the same for every NextUp Mac app
+// Checks keys that server/keys signs after a payment. Only the server has the other half.
+const LICENSE_PUBLIC_KEY = "";
 
 let isPro = false;
 
@@ -24,14 +26,48 @@ async function computeKeyCheck(...parts) {
   return out;
 }
 
+function decodeKey(text) {
+  const bytes = [];
+  let bits = 0;
+  let value = 0;
+  for (const c of text) {
+    value = ((value << 5) | KEY_ALPHABET.indexOf(c)) & 0xfff;
+    bits += 5;
+    if (bits >= 8) {
+      bits -= 8;
+      bytes.push((value >>> bits) & 0xff);
+    }
+  }
+  return new Uint8Array(bytes);
+}
+
+async function isSigned(plan, body) {
+  const [id, signature] = [decodeKey(body.slice(0, 16)), decodeKey(body.slice(16))];
+  const publicKey = Uint8Array.from(atob(LICENSE_PUBLIC_KEY), (c) => c.charCodeAt(0));
+  const imported = await crypto.subtle.importKey("raw", publicKey, "Ed25519", false, ["verify"]);
+  const message = new Uint8Array([...new TextEncoder().encode(`NextUp license 2:${plan}:`), ...id]);
+  return crypto.subtle.verify("Ed25519", imported, signature, message);
+}
+
+/**
+ * "signed": made by our server after a payment. "suite": an All-Access or Team key of the other NextUp
+ * apps, which include FastChrome Pro. "old": a FastChrome key from before keys were signed. Else null.
+ */
+async function keyKind(raw) {
+  // Notes and Mail turn hyphens into dashes and break long lines.
+  const cleaned = String(raw || "").replace(/\s+/g, "").toUpperCase().replace(/[\u2010-\u2015\u2212]/g, "-");
+  const signed = /^NEXTUP-(FAST|ALL|TEAM)-([A-HJ-NP-Z2-9]{119})$/.exec(cleaned);
+  if (signed) return (await isSigned(signed[1], signed[2])) ? "signed" : null;
+  const old = /^FCPRO-([A-Z2-9]{4})-([A-Z2-9]{4})-([A-Z2-9]{4})$/.exec(cleaned);
+  if (old) return old[3] === (await computeKeyCheck(KEY_SALT, old[1], old[2])) ? "old" : null;
+  const suite = /^NEXTUP-(ALL|TEAM)-([A-Z2-9]{4})-([A-Z2-9]{4})-([A-Z2-9]{4})$/.exec(cleaned);
+  if (suite) return suite[4] === (await computeKeyCheck(NEXTUP_SALT, suite[1], suite[2], suite[3])) ? "suite" : null;
+  return null;
+}
+
+/** Whoever activated an old key before the update keeps Pro. */
 async function isValidProKey(raw) {
-  // Notes and Mail turn hyphens into dashes.
-  const cleaned = String(raw || "").trim().toUpperCase().replace(/[\u2010-\u2015\u2212]/g, "-");
-  const own = /^FCPRO-([A-Z2-9]{4})-([A-Z2-9]{4})-([A-Z2-9]{4})$/.exec(cleaned);
-  if (own) return own[3] === (await computeKeyCheck(KEY_SALT, own[1], own[2]));
-  // NextUp All-Access and Team keys include FastChrome Pro. Keys for a single other app do not.
-  const all = /^NEXTUP-(ALL|TEAM)-([A-Z2-9]{4})-([A-Z2-9]{4})-([A-Z2-9]{4})$/.exec(cleaned);
-  return Boolean(all) && all[4] === (await computeKeyCheck(NEXTUP_SALT, all[1], all[2], all[3]));
+  return Boolean(await keyKind(raw));
 }
 
 function requirePro() {
@@ -367,13 +403,16 @@ async function refreshAll() {
 // ---------------------------------------------------------------- handlers
 
 document.getElementById("activateBtn").addEventListener("click", async () => {
-  const raw = document.getElementById("licenseInput").value.trim().toUpperCase();
-  if (await isValidProKey(raw)) {
+  const raw = document.getElementById("licenseInput").value.replace(/\s+/g, "").toUpperCase();
+  const kind = await keyKind(raw);
+  if (kind === "old") {
+    showToast("FastChrome keys have changed. Open the page you saw after paying for your new one, or write to frank@nextuptechnologies.co. It's free.", false);
+  } else if (kind) {
     await chrome.storage.local.set({ proLicense: raw });
     showToast("FastChrome Pro activated! Thank you for supporting FastChrome.");
     await refreshAll();
   } else {
-    showToast("That key does not work. Check for a missing letter.", false);
+    showToast("That key does not work. Check that you copied all of it.", false);
   }
 });
 
